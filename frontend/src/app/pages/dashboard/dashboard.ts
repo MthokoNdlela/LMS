@@ -25,6 +25,7 @@ import { Badge } from '../../shared/badge';
         <div class="stat"><div class="label">Customers</div><div class="value">{{ customers().length }}</div></div>
         <div class="stat"><div class="label">Applications to action</div><div class="value">{{ pending() }}</div></div>
         <div class="stat"><div class="label">Open loans</div><div class="value">{{ openLoans().length }}</div></div>
+        <div class="stat" title="Original amount of every loan approved, including settled and written-off loans"><div class="label">Total borrowed</div><div class="value">{{ totalBorrowed() | number: '1.2-2' }}</div></div>
         <div class="stat"><div class="label">Total outstanding</div><div class="value">{{ totalOutstanding() | number: '1.2-2' }}</div></div>
         <div class="stat" [class.bad]="arrearsLoans().length > 0">
           <div class="label">In arrears</div>
@@ -91,6 +92,7 @@ export class Dashboard {
     () => this.applications().filter((a) => a.status === 'Submitted' || a.status === 'UnderReview').length,
   );
   protected readonly openLoans = computed(() => this.loans().filter((l) => l.status === 'Active' || l.status === 'Defaulted'));
+  protected readonly totalBorrowed = computed(() => this.loans().reduce((sum, l) => sum + l.principalAmount, 0));
   protected readonly totalOutstanding = computed(() => this.openLoans().reduce((sum, l) => sum + l.totalOutstanding, 0));
   protected readonly arrearsLoans = computed(() => this.loans().filter((l) => l.arrearsAmount > 0));
   protected readonly totalArrears = computed(() => this.arrearsLoans().reduce((sum, l) => sum + l.arrearsAmount, 0));

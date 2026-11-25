@@ -13,3 +13,7 @@ secrets.json
 
 ## Node / Angular (frontend/.gitignore covers the rest)
 node_modules/
+
+## Local build output
+publish/
+publish-linux/
