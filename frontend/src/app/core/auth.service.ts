@@ -3,7 +3,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 import { API_URL } from './config';
-import { AuthResponse } from './models';
+import { AuthResponse, Role } from './models';
 
 const STORAGE_KEY = 'lm.session';
 
@@ -14,14 +14,34 @@ export class AuthService {
   private readonly session = signal<AuthResponse | null>(this.restore());
 
   readonly username = computed(() => this.session()?.username ?? null);
+  readonly role = computed(() => this.session()?.role ?? null);
+
+  // True for every back-office role. Fine-grained rights are enforced by the API; the UI only hides what a
+  // role cannot use.
+  readonly isAdmin = computed(() => this.isStaffRole(this.session()?.role));
+  readonly isStaff = this.isAdmin;
+  readonly isAdministrator = computed(() => this.session()?.role === 'Administrator');
+  // Compliance officers and administrators manage registration, parameters and the calendar.
+  readonly canManageCompliance = computed(() => this.hasRole('Administrator', 'ComplianceOfficer'));
+  readonly canViewAudit = computed(() => this.hasRole('Administrator', 'ComplianceOfficer', 'Auditor'));
+
+  hasRole(...roles: Role[]): boolean {
+    const role = this.session()?.role;
+    return !!role && roles.includes(role);
+  }
+
+  private isStaffRole(role: Role | undefined): boolean {
+    return !!role && role !== 'Applicant';
+  }
 
   token(): string | null {
     return this.isAuthenticated() ? this.session()!.token : null;
   }
 
+  // A session saved before roles existed has no role; treat it as signed out so the user signs in again.
   isAuthenticated(): boolean {
     const session = this.session();
-    return !!session && new Date(session.expiresAt).getTime() > Date.now();
+    return !!session && !!session.role && new Date(session.expiresAt).getTime() > Date.now();
   }
 
   login(username: string, password: string): Observable<AuthResponse> {

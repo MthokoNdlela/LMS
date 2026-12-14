@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Serialization;
 using LoanManagement.Api.Data;
+using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,10 @@ builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptio
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+builder.Services.AddScoped<IAccess, Access>();
+builder.Services.AddScoped<IRegulatoryParameters, RegulatoryParameters>();
+builder.Services.AddScoped<ILendingGate, LendingGate>();
+builder.Services.AddScoped<IBusinessDays, BusinessDays>();
 builder.Services.AddSingleton<ICreditBureau, SimulatedCreditBureau>();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -32,6 +37,9 @@ builder.Services.AddControllers()
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        // Keep claim names exactly as written in the token ("sub", "unique_name", "role") so role checks
+        // behave the same whichever JWT handler the framework picks.
+        options.MapInboundClaims = false;
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -41,7 +49,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)),
-            ClockSkew = TimeSpan.FromMinutes(1)
+            ClockSkew = TimeSpan.FromMinutes(1),
+            NameClaimType = "unique_name",
+            RoleClaimType = "role"
+        };
+        options.Events = new JwtBearerEvents
+        {
+            // Tokens issued before roles existed carry no role; those users have to sign in again.
+            OnTokenValidated = context =>
+            {
+                if (context.Principal?.FindFirst("role") is null) context.Fail("The token has no role.");
+                return Task.CompletedTask;
+            }
         };
     });
 builder.Services.AddAuthorization();
@@ -68,11 +87,31 @@ if (app.Configuration.GetValue("Database:ApplyMigrationsOnStartup", app.Environm
     scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
 }
 
+// Creates the first Administrator from configuration (Admin__Username and Admin__Password) if it does not exist yet.
+// Self-registration only ever creates Applicants, so this is how staff access is bootstrapped.
+await AdminSeeder.EnsureAdminAsync(app.Services, app.Configuration, app.Logger);
+
+// Loads the Appendix A parameter values, the registration record (sandbox mode) and the compliance calendar.
+await DataSeeder.EnsureAsync(app.Services, app.Logger);
+
 app.UseExceptionHandler();
 app.UseHttpsRedirection();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Auditors have read-only access to everything they can see.
+app.Use(async (context, next) =>
+{
+    if (context.User.IsInRole(Roles.Auditor) && !HttpMethods.IsGet(context.Request.Method)
+        && !HttpMethods.IsHead(context.Request.Method) && !HttpMethods.IsOptions(context.Request.Method))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return;
+    }
+    await next();
+});
+
 app.MapControllers();
 
 app.Run();

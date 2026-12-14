@@ -1,0 +1,154 @@
+using LoanManagement.Api.Models;
+using LoanManagement.Api.Services;
+using Microsoft.EntityFrameworkCore;
+using static LoanManagement.Api.Services.ParameterKeys;
+
+namespace LoanManagement.Api.Data;
+
+// Loads the starting values from Appendix A of the requirements into the parameter store, the registration record
+// and the compliance calendar. It only adds what is missing, so it is safe to run on every start-up and it never
+// overwrites a value that a compliance officer has changed.
+public static class DataSeeder
+{
+    private const string Seed = "system seed";
+    private static readonly DateOnly Baseline = new(2000, 1, 1);
+
+    public static async Task EnsureAsync(IServiceProvider services, ILogger logger)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        if (!await db.LendingRegistrations.AnyAsync())
+            db.LendingRegistrations.Add(new LendingRegistration { UpdatedBy = Seed });
+
+        var existingKeys = (await db.RegulatoryParameters.Select(p => p.Key).Distinct().ToListAsync()).ToHashSet();
+        var added = 0;
+        foreach (var parameter in Parameters().Where(p => !existingKeys.Contains(p.Key)))
+        {
+            db.RegulatoryParameters.Add(parameter);
+            added++;
+        }
+
+        if (!await db.ComplianceObligations.AnyAsync())
+            db.ComplianceObligations.AddRange(Obligations(DateOnly.FromDateTime(DateTime.UtcNow)));
+
+        await db.SaveChangesAsync();
+        if (added > 0) logger.LogInformation("Seeded {Count} regulatory parameters.", added);
+    }
+
+    private static RegulatoryParameter P(
+        string key, string name, string category, ParameterValueType type, string? value, string? unit,
+        string source, VerificationStatus verification, bool mandatory = true) => new()
+    {
+        Key = key, Name = name, Category = category, ValueType = type, Value = value, Unit = unit,
+        LegalSource = source, Verification = verification, IsMandatory = mandatory,
+        EffectiveFrom = Baseline, Status = ParameterStatus.Approved,
+        ProposedBy = Seed, ProposedAt = DateTime.UtcNow, ReviewedBy = Seed, ReviewedAt = DateTime.UtcNow,
+        ChangeReason = "Initial value from Appendix A of the requirements."
+    };
+
+    public static IEnumerable<RegulatoryParameter> Parameters()
+    {
+        const ParameterValueType dec = ParameterValueType.Decimal;
+        const ParameterValueType num = ParameterValueType.Integer;
+        const ParameterValueType flag = ParameterValueType.Boolean;
+        const ParameterValueType text = ParameterValueType.Text;
+        const VerificationStatus verified = VerificationStatus.Verified;
+        const VerificationStatus reported = VerificationStatus.Reported;
+        const VerificationStatus confirm = VerificationStatus.Confirm;
+        const VerificationStatus toSet = VerificationStatus.ToBeSet;
+
+        // Registration and classification
+        yield return P(RegistrationThresholdPrincipal, "Registration threshold, total principal debt", "Registration", dec, "0", "ZAR", "Section 42(1); Notice 513 of 2016", verified);
+        yield return P(RegistrationThresholdAgreements, "Registration threshold, number of agreements", "Registration", num, "100", "agreements", "Section 40(1)(a)", verified, false);
+        yield return P(SizeSmallMax, "Small agreement, maximum principal debt", "Classification", dec, "15000", "ZAR", "Section 7(1)(b); Notice 713 of 2006", verified);
+        yield return P(SizeLargeMin, "Large agreement, minimum principal debt", "Classification", dec, "250000", "ZAR", "Section 7(1)(b); Notice 713 of 2006", verified);
+        yield return P(ShortTermMaxPrincipal, "Short term credit, maximum principal debt", "Classification", dec, "8000", "ZAR", "Regulation 39(2)", reported);
+        yield return P(ShortTermMaxTermMonths, "Short term credit, maximum term", "Classification", num, "6", "months", "Regulation 39(2)", reported);
+        yield return P(ProductMaxPrincipal, "Product limit, maximum principal per loan", "Classification", dec, "8000", "ZAR", "Company decision", reported);
+        yield return P(ProductMaxTermMonths, "Product limit, maximum term (assumed)", "Classification", num, "6", "months", "Company decision; term to be confirmed", confirm);
+
+        // Interest
+        yield return P(InterestFirstLoanMonthly, "Maximum interest, first short term loan in the calendar year", "Interest", dec, "5", "% per month", "Regulation 42(1) Table A", verified);
+        yield return P(InterestSubsequentMonthly, "Maximum interest, later short term loans in the calendar year", "Interest", dec, "3", "% per month", "Regulation 42(1) Table A", verified);
+        yield return P(InterestLoanCountingBasis, "Loan counting basis for the interest tiers (PerProvider or AllProviders)", "Interest", text, "PerProvider", null, "Open point, Appendix E", confirm);
+        yield return P(InterestDayCountBasis, "Day count method for interest on a part month", "Interest", text, "Actual/365", null, "Regulation 40; open point, Appendix E", confirm);
+        yield return P("interest.unsecured.annual_over_repo_percent", "Interest outside short term credit, over the repo rate (not offered)", "Interest", dec, "21", "% a year", "Regulation 42(1) Table A", verified, false);
+
+        // Fees
+        yield return P(InitiationBase, "Initiation fee, fixed part", "Fees", dec, "165", "ZAR", "Regulation 42(2) Table B; Notice 1080 of 2015", verified);
+        yield return P(InitiationRateAbove, "Initiation fee, rate on the principal above the threshold", "Fees", dec, "10", "%", "Regulation 42(2) Table B; Notice 1080 of 2015", verified);
+        yield return P(InitiationThreshold, "Initiation fee, principal threshold for the rate", "Fees", dec, "1000", "ZAR", "Regulation 42(2) Table B", verified);
+        yield return P(InitiationAbsoluteCap, "Initiation fee, absolute cap", "Fees", dec, "1050", "ZAR", "Regulation 42(2) Table B", verified);
+        yield return P(InitiationRelativeCapPercent, "Initiation fee, cap as a share of the principal debt", "Fees", dec, "15", "%", "Regulation 43(3)", verified);
+        yield return P(ServiceFeeMonthlyMax, "Maximum service fee", "Fees", dec, "60", "ZAR per month", "Regulations 41(2) and 44", verified);
+        yield return P(VatChargeOnFees, "Add VAT on top of the fee caps", "Fees", flag, "false", null, "Regulations; tax law; depends on the company's VAT status", confirm);
+        yield return P(VatRatePercent, "VAT rate", "Fees", dec, "15", "%", "Value-Added Tax Act", verified, false);
+        yield return P("fee.default_admin.letter_of_demand_max", "Default administration charge, ceiling per letter (current Magistrates' Courts tariff)", "Fees", dec, null, "ZAR", "Regulation 46; current tariff to be loaded", toSet);
+        yield return P("fee.collection_costs.rule", "Collection costs", "Fees", text, "Actual costs within the scales of the Magistrates' Courts Act, Supreme Court Act, Attorneys Act or Debt Collectors Act", null, "Regulation 47", verified, false);
+        yield return P("charges.in_duplum_enforced", "In duplum limit: charges in default may not exceed the unpaid principal at the date of default", "Fees", flag, "true", null, "Section 103(5)", verified);
+        yield return P(CreditLifePer1000, "Credit life insurance, maximum premium per R1 000 a month", "Insurance", dec, "4.50", "ZAR per R1 000", "Credit Life Insurance Regulations 2017", reported);
+        yield return P(CreditLifeDisabilityPer1000, "Temporary disability cover, additional premium per R1 000 a month", "Insurance", dec, "1.00", "ZAR per R1 000", "Credit Life Insurance Regulations 2017", reported);
+        yield return P("credit_life.minimum_benefits", "Credit life minimum benefits and waiting period", "Insurance", text, null, null, "Credit Life Insurance Regulations 2017, Regulation 3(2); text to be loaded", reported, false);
+
+        // Documents, statements and deadlines (business days unless stated)
+        yield return P(QuotationValidityBusinessDays, "Quotation validity", "Deadlines", num, "5", "business days", "Section 92(3)", verified);
+        yield return P(StatementMaxIntervalMonths, "Statement frequency, longest agreed interval", "Deadlines", num, "3", "months", "Section 108", verified);
+        yield return P(BalanceStatementBusinessDaysShort, "Balance statement on request, up to one year of data", "Deadlines", num, "10", "business days", "Section 110", verified);
+        yield return P(BalanceStatementBusinessDaysLong, "Balance statement on request, more than one year of data", "Deadlines", num, "20", "business days", "Section 110", verified);
+        yield return P(SettlementIssueBusinessDays, "Settlement statement, time to issue", "Deadlines", num, "5", "business days", "Section 113", verified);
+        yield return P(SettlementValidityBusinessDays, "Settlement statement, validity", "Deadlines", num, "5", "business days", "Section 113", verified);
+        yield return P("notice.default_delivery", "Default notice delivery", "Deadlines", text, "Registered mail, or to an adult at the location the consumer designated in writing; proof as in section 129(7)", null, "Section 129(5) to (7)", verified, false);
+        yield return P(EnforcementMinDaysInDefault, "Enforcement, minimum time in default", "Deadlines", num, "20", "business days", "Section 130(1)", verified);
+        yield return P(EnforcementMinDaysAfterNotice, "Enforcement, minimum time after the default notice", "Deadlines", num, "10", "business days", "Section 130(1)", verified);
+        yield return P(DebtReviewTerminationBusinessDays, "Debt review termination notice, minimum time after the application", "Deadlines", num, "60", "business days", "Section 86(10); amended text to be confirmed", confirm);
+
+        // Records and returns
+        yield return P(RecordsRetentionFloorYears, "Records retention, legal minimum", "Records", num, "3", "years", "Regulations 55 and 56; start dates to be confirmed", verified);
+        yield return P(RecordsRetentionYears, "Records retention, period applied (cautious until the compliance officer sets it)", "Records", num, "5", "years", "Regulations 55 and 56; FICA; Prescription Act", confirm);
+        yield return P(Form39AnnualDueMonth, "Form 39 statistical return, annual due month", "Returns", num, "2", "month", "Regulation 64", verified);
+        yield return P(Form39AnnualDueDay, "Form 39 statistical return, annual due day", "Returns", num, "15", "day", "Regulation 64", verified);
+        yield return P(Form39QuarterlyDisbursementThreshold, "Form 39 becomes quarterly above these annual disbursements", "Returns", dec, "15000000", "ZAR", "Regulation 64", verified);
+
+        // Affordability
+        yield return P(AffordabilityMinPayslips, "Affordability evidence, minimum payslips (or months of bank statements)", "Affordability", num, "3", "documents", "Regulation 23A(4)", verified);
+        yield return P(AffordabilityIncomeAveragingPeriods, "Income averaging, minimum pay periods when income varies", "Affordability", num, "3", "pay periods", "Regulation 23A(5)", verified);
+        yield return P(MinimumExpensesTable, "Minimum expense norms (Regulation 23A Table 1)", "Affordability", ParameterValueType.Json,
+            "[{\"from\":0,\"to\":800,\"fixed\":0,\"rate\":100},{\"from\":800,\"to\":6250,\"fixed\":800,\"rate\":6.75},{\"from\":6250,\"to\":25000,\"fixed\":1167.88,\"rate\":9},{\"from\":25000,\"to\":50000,\"fixed\":2855.38,\"rate\":8.2},{\"from\":50000,\"to\":null,\"fixed\":4905.38,\"rate\":6.75}]",
+            null, "Regulation 23A Table 1", verified);
+        yield return P(LiveBureauRequired, "Production lending needs a live credit bureau connection", "Affordability", flag, "true", null, "Regulation 23A; open point, Appendix E", confirm);
+        yield return P("debt_intervention.income_max", "Debt intervention, maximum monthly income (not in force)", "Affordability", dec, "7500", "ZAR", "Act 7 of 2019", reported, false);
+        yield return P("debt_intervention.unsecured_debt_max", "Debt intervention, maximum unsecured debt (not in force)", "Affordability", dec, "50000", "ZAR", "Act 7 of 2019", reported, false);
+
+        // Company policy: nothing is assumed, so production lending stays blocked until each one is set.
+        yield return P("policy.auto_approval_max_amount", "Auto approval limit", "Policy", dec, null, "ZAR", "Company policy", toSet);
+        yield return P("policy.score_cutoff", "Score cut-off", "Policy", num, null, "points", "Company policy", toSet);
+        yield return P("policy.comprehension_pass_mark", "Understanding check pass mark", "Policy", num, null, "%", "Company policy", toSet);
+        yield return P("policy.decision_service_level_hours", "Decision service level", "Policy", num, null, "hours", "Company policy", toSet);
+        yield return P("policy.rights_flag_period_days", "Rights flag period", "Policy", num, null, "days", "Company policy", toSet);
+        yield return P("policy.prelisting_hold_days", "Pre-listing hold period", "Policy", num, null, "days", "Company policy", toSet);
+    }
+
+    public static IEnumerable<ComplianceObligation> Obligations(DateOnly today)
+    {
+        var form39 = new DateOnly(today.Year, 2, 15);
+        if (form39 < today) form39 = form39.AddYears(1);
+
+        ComplianceObligation O(string name, string source, ObligationFrequency frequency, string rule, DateOnly? due = null) => new()
+        {
+            Name = name, LegalSource = source, Frequency = frequency, DueDateRule = rule, NextDueDate = due,
+            Status = ObligationStatus.ToConfirm, UpdatedBy = Seed
+        };
+
+        yield return O("Annual registration renewal fee", "Sections 50(2) and 52(4); registration conditions",
+            ObligationFrequency.Annual, "Every year on the date in the registration certificate. To be confirmed by the compliance officer.");
+        yield return O("Form 39 statistical return", "Regulation 64", ObligationFrequency.Annual,
+            "By 15 February for 1 January to 31 December while annual disbursements are R15 million or less; quarterly above that.", form39);
+        yield return O("Form 40 annual financial and operational return", "Regulations 62 to 68; Form 40",
+            ObligationFrequency.Annual, "To be confirmed by the compliance officer.");
+        yield return O("Compliance report", "Regulations 62 to 68", ObligationFrequency.Annual,
+            "To be confirmed by the compliance officer.");
+        yield return O("Assurance engagement", "Regulations 62 to 68", ObligationFrequency.Annual,
+            "To be confirmed by the compliance officer.");
+    }
+}

@@ -2,6 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Api } from '../../core/api';
+import { AuthService } from '../../core/auth.service';
 import { apiError } from '../../core/errors';
 import { blankToNull } from '../../core/format';
 import { LoanProduct, LoanProductRequest } from '../../core/models';
@@ -15,7 +16,7 @@ import { Badge } from '../../shared/badge';
       <div class="page-header">
         <h1>Loan products</h1>
         <span class="spacer"></span>
-        @if (editing() === null) { <button class="btn primary" type="button" (click)="startNew()">New product</button> }
+        @if (editing() === null && auth.isAdministrator()) { <button class="btn primary" type="button" (click)="startNew()">New product</button> }
       </div>
 
       @if (error()) { <div class="alert error">{{ error() }}</div> }
@@ -88,8 +89,10 @@ import { Badge } from '../../shared/badge';
                   </td>
                   <td><app-badge [value]="p.isActive ? 'Active' : 'Inactive'" /></td>
                   <td class="right nowrap">
-                    <button class="btn sm" type="button" (click)="startEdit(p)">Edit</button>
-                    <button class="btn sm danger" type="button" (click)="remove(p)">Delete</button>
+                    @if (auth.isAdministrator()) {
+                      <button class="btn sm" type="button" (click)="startEdit(p)">Edit</button>
+                      <button class="btn sm danger" type="button" (click)="remove(p)">Delete</button>
+                    }
                   </td>
                 </tr>
               }
@@ -102,6 +105,7 @@ import { Badge } from '../../shared/badge';
 })
 export class ProductList implements OnInit {
   private readonly api = inject(Api);
+  protected readonly auth = inject(AuthService);
 
   protected readonly products = signal<LoanProduct[]>([]);
   protected readonly loading = signal(true);

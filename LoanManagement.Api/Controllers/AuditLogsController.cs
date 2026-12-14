@@ -1,11 +1,16 @@
 using LoanManagement.Api.Data;
 using LoanManagement.Api.Dtos;
+using LoanManagement.Api.Models;
+using LoanManagement.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace LoanManagement.Api.Controllers;
 
 // Read-only: audit entries are written by the API when important changes and decisions happen.
+// Compliance officers, auditors and administrators only.
+[Authorize(Roles = Roles.Oversight)]
 [Route("api/audit-logs")]
 public class AuditLogsController(AppDbContext db) : ApiControllerBase
 {
@@ -26,5 +31,13 @@ public class AuditLogsController(AppDbContext db) : ApiControllerBase
         var logs = await query.OrderByDescending(a => a.Timestamp).ThenByDescending(a => a.Id)
             .Take(Math.Clamp(take, 1, 500)).ToListAsync(ct);
         return Ok(logs.Select(AuditLogResponse.From));
+    }
+
+    // Recomputes the hash chain. Any edited or removed entry is reported by id.
+    [HttpGet("verify")]
+    public async Task<ActionResult<AuditChainResult>> Verify(CancellationToken ct)
+    {
+        var all = await db.AuditLogs.AsNoTracking().OrderBy(a => a.Id).ToListAsync(ct);
+        return AuditHasher.Verify(all);
     }
 }

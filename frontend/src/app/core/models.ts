@@ -7,6 +7,27 @@ export type PaymentMethod = 'Eft' | 'DebitOrder' | 'Card' | 'Cash';
 export type ActivityType = 'Reminder' | 'Call' | 'Sms' | 'Email' | 'ArrearsNotice' | 'PromiseToPay' | 'Note';
 export type PromiseStatus = 'Open' | 'Kept' | 'Broken';
 export type InstallmentStatus = 'Pending' | 'PartiallyPaid' | 'Paid';
+export type Role =
+  | 'Administrator'
+  | 'ComplianceOfficer'
+  | 'CreditOfficer'
+  | 'CollectionsAgent'
+  | 'Finance'
+  | 'Auditor'
+  | 'Applicant';
+export const STAFF_ROLES: Role[] = ['Administrator', 'ComplianceOfficer', 'CreditOfficer', 'CollectionsAgent', 'Finance', 'Auditor'];
+
+export type LendingMode = 'Blocked' | 'Sandbox' | 'Production';
+export type RegistrationStatus = 'NotApplied' | 'Applied' | 'Registered' | 'StoppedByRegulator';
+export const REGISTRATION_STATUSES: RegistrationStatus[] = ['NotApplied', 'Applied', 'Registered', 'StoppedByRegulator'];
+export type ParameterValueType = 'Decimal' | 'Integer' | 'Boolean' | 'Text' | 'Json';
+export type VerificationStatus = 'Verified' | 'Reported' | 'Confirm' | 'ToBeSet';
+export const VERIFICATION_STATUSES: VerificationStatus[] = ['Verified', 'Reported', 'Confirm', 'ToBeSet'];
+export type ParameterStatus = 'PendingApproval' | 'Approved' | 'Rejected';
+export type ObligationFrequency = 'OneOff' | 'Monthly' | 'Quarterly' | 'Annual';
+export const OBLIGATION_FREQUENCIES: ObligationFrequency[] = ['OneOff', 'Monthly', 'Quarterly', 'Annual'];
+export type ObligationStatus = 'ToConfirm' | 'Open' | 'Submitted' | 'NotApplicable';
+export const OBLIGATION_STATUSES: ObligationStatus[] = ['ToConfirm', 'Open', 'Submitted', 'NotApplicable'];
 
 export const APPLICATION_STATUSES: ApplicationStatus[] = ['Draft', 'Submitted', 'UnderReview', 'Approved', 'Declined', 'Withdrawn'];
 export const LOAN_STATUSES: LoanStatus[] = ['Active', 'Settled', 'Defaulted', 'WrittenOff'];
@@ -19,6 +40,14 @@ export interface AuthResponse {
   token: string;
   expiresAt: string;
   username: string;
+  role: Role;
+}
+
+export interface Me {
+  id: number;
+  username: string;
+  role: Role;
+  customerId: number | null;
 }
 
 export interface CustomerRequest {
@@ -266,4 +295,148 @@ export interface AuditLog {
   entityType: string;
   entityId: number | null;
   details: string | null;
+  reason: string | null;
+  isRead: boolean;
+  hash: string;
+}
+
+export interface AuditChainResult {
+  isValid: boolean;
+  checked: number;
+  unhashed: number;
+  firstBrokenId: number | null;
+  message: string;
+}
+
+export interface GateResult {
+  mode: LendingMode;
+  canOriginate: boolean;
+  canMoveMoney: boolean;
+  isTest: boolean;
+  reasons: string[];
+}
+
+export interface LendingStatus {
+  mode: LendingMode;
+  isTest: boolean;
+  emergencyStop: boolean;
+  registrationStatus: RegistrationStatus;
+  registrationNumber: string | null;
+}
+
+export interface Registration {
+  status: RegistrationStatus;
+  registrationNumber: string | null;
+  certificateIssueDate: string | null;
+  registeredActivities: string | null;
+  conditions: string | null;
+  sandboxMode: boolean;
+  emergencyStop: boolean;
+  emergencyStopReason: string | null;
+  emergencyStopAt: string | null;
+  appliedOverride: boolean;
+  appliedOverrideLegalAdvice: string | null;
+  appliedOverrideBy: string | null;
+  appliedOverrideAt: string | null;
+  updatedAt: string;
+  updatedBy: string | null;
+  gate: GateResult;
+}
+
+export interface RegistrationUpdate {
+  status: RegistrationStatus;
+  registrationNumber: string | null;
+  certificateIssueDate: string | null;
+  registeredActivities: string | null;
+  conditions: string | null;
+  reason: string;
+}
+
+export interface RegulatoryParameter {
+  id: number;
+  key: string;
+  name: string;
+  category: string;
+  valueType: ParameterValueType;
+  value: string | null;
+  unit: string | null;
+  legalSource: string;
+  verification: VerificationStatus;
+  isMandatory: boolean;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  status: ParameterStatus;
+  proposedBy: string;
+  proposedAt: string;
+  changeReason: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+}
+
+export interface ParameterOverview {
+  asAt: string;
+  parameters: RegulatoryParameter[];
+  blockingIssues: string[];
+}
+
+export interface ParameterProposal {
+  key: string;
+  value: string;
+  effectiveFrom: string;
+  verification: VerificationStatus;
+  legalSource: string | null;
+  changeReason: string;
+}
+
+export interface Obligation {
+  id: number;
+  name: string;
+  legalSource: string;
+  frequency: ObligationFrequency;
+  dueDateRule: string;
+  nextDueDate: string | null;
+  owner: string | null;
+  status: ObligationStatus;
+  reminderDaysBefore: number;
+  evidenceReference: string | null;
+  notes: string | null;
+  lastSubmittedOn: string | null;
+  isOverdue: boolean;
+  reminderDue: boolean;
+  daysUntilDue: number | null;
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+export type ObligationRequest = Omit<
+  Obligation,
+  'id' | 'isOverdue' | 'reminderDue' | 'daysUntilDue' | 'updatedAt' | 'updatedBy'
+>;
+
+export interface Holiday {
+  id: number | null;
+  date: string;
+  name: string;
+  isAdHoc: boolean;
+}
+
+export interface BusinessDayAdd {
+  from: string;
+  days: number;
+  result: string;
+}
+
+export interface BusinessDayCount {
+  from: string;
+  to: string;
+  businessDays: number;
+}
+
+export interface StaffUser {
+  id: number;
+  username: string;
+  role: Role;
+  customerId: number | null;
+  createdAt: string;
 }

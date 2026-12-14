@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { Api } from '../../core/api';
+import { AuthService } from '../../core/auth.service';
 import { apiError } from '../../core/errors';
 import { blankToNull } from '../../core/format';
 import { Customer, CustomerDocument, DOCUMENT_TYPES, Loan, LoanApplication } from '../../core/models';
@@ -21,7 +22,7 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
           <span class="spacer"></span>
           <a class="btn primary" routerLink="/applications/new" [queryParams]="{ customerId: c.id }">New application</a>
           <a class="btn" [routerLink]="['/customers', c.id, 'edit']">Edit</a>
-          <button class="btn danger" type="button" (click)="remove(c)">Delete</button>
+          @if (auth.isAdmin()) { <button class="btn danger" type="button" (click)="remove(c)">Delete</button> }
         </div>
 
         @if (error()) { <div class="alert error">{{ error() }}</div> }
@@ -58,9 +59,9 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
                         <app-badge [value]="d.status" />
                         @if (d.reviewNotes) { <div class="muted">{{ d.reviewNotes }}</div> }
                       </td>
-                      <td class="nowrap">@if (d.reviewedAt) { {{ d.reviewedAt | date: 'short' }} by {{ d.reviewedBy }} }</td>
+                      <td class="nowrap">@if (d.reviewedAt) { {{ d.reviewedAt | date: 'short' }}{{ d.reviewedBy ? ' by ' + d.reviewedBy : '' }} }</td>
                       <td class="right nowrap">
-                        @if (d.status === 'Pending') {
+                        @if (d.status === 'Pending' && auth.isAdmin()) {
                           <button class="btn sm good" type="button" (click)="review(d, 'Verified')">Verify</button>
                           <button class="btn sm danger" type="button" (click)="startReject(d)">Reject</button>
                         }
@@ -153,6 +154,7 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
 export class CustomerDetail implements OnInit {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
+  protected readonly auth = inject(AuthService);
 
   readonly id = input.required<string>();
 

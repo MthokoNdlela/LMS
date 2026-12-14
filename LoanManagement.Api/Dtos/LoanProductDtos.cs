@@ -44,4 +44,7 @@ public record LoanProductResponse(
             p.MinTermMonths, p.MaxTermMonths, p.OriginationFeePercent, p.MonthlyServiceFee, p.LateFeeAmount,
             p.ArrearsGraceDays, p.StressTestRatePoints, p.BureauMinScore, p.BureauReferScore, p.IsActive,
             p.CreatedAt);
+
+    // Applicants see the terms they are offered, not the internal affordability policy.
+    public LoanProductResponse ForApplicant() => this with { StressTestRatePoints = 0, BureauMinScore = 0, BureauReferScore = 0 };
 }

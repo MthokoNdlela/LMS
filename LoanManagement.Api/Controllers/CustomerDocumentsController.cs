@@ -2,36 +2,42 @@ using LoanManagement.Api.Data;
 using LoanManagement.Api.Dtos;
 using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace LoanManagement.Api.Controllers;
 
+// Applicants manage the documents on their own profile; only Admins can review them.
 [Route("api/customers/{customerId:int}/documents")]
-public class CustomerDocumentsController(AppDbContext db, ICurrentUser user) : ApiControllerBase
+public class CustomerDocumentsController(AppDbContext db, ICurrentUser user, IAccess access) : ApiControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IEnumerable<DocumentResponse>>> GetAll(int customerId, CancellationToken ct)
     {
+        if (!await access.CanAccessCustomerAsync(customerId, ct)) return NotFound();
         if (!await db.Customers.AnyAsync(c => c.Id == customerId, ct)) return NotFound();
 
         var documents = await db.CustomerDocuments.AsNoTracking()
             .Where(d => d.CustomerId == customerId).OrderBy(d => d.Type).ThenByDescending(d => d.UploadedAt)
             .ToListAsync(ct);
-        return Ok(documents.Select(DocumentResponse.From));
+        return Ok(documents.Select(Present));
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<DocumentResponse>> Get(int customerId, int id, CancellationToken ct)
     {
+        if (!await access.CanAccessCustomerAsync(customerId, ct)) return NotFound();
+
         var document = await db.CustomerDocuments.AsNoTracking()
             .FirstOrDefaultAsync(d => d.Id == id && d.CustomerId == customerId, ct);
-        return document is null ? NotFound() : DocumentResponse.From(document);
+        return document is null ? NotFound() : Present(document);
     }
 
     [HttpPost]
     public async Task<ActionResult<DocumentResponse>> Create(int customerId, DocumentRequest request, CancellationToken ct)
     {
+        if (!await access.CanAccessCustomerAsync(customerId, ct)) return NotFound();
         if (!await db.Customers.AnyAsync(c => c.Id == customerId, ct)) return NotFound();
 
         var document = new CustomerDocument { CustomerId = customerId };
@@ -40,13 +46,15 @@ public class CustomerDocumentsController(AppDbContext db, ICurrentUser user) : A
         db.Audit("CustomerDocument.Added", document, $"{document.Type}: {document.FileName} (customer {customerId})");
         await db.SaveChangesAsync(ct);
 
-        return CreatedAtAction(nameof(Get), new { customerId, id = document.Id }, DocumentResponse.From(document));
+        return CreatedAtAction(nameof(Get), new { customerId, id = document.Id }, Present(document));
     }
 
     // Verified documents are evidence for decisions, so only pending or rejected ones can be edited.
     [HttpPut("{id:int}")]
     public async Task<ActionResult<DocumentResponse>> Update(int customerId, int id, DocumentRequest request, CancellationToken ct)
     {
+        if (!await access.CanAccessCustomerAsync(customerId, ct)) return NotFound();
+
         var document = await db.CustomerDocuments.FirstOrDefaultAsync(d => d.Id == id && d.CustomerId == customerId, ct);
         if (document is null) return NotFound();
         if (document.Status == DocumentStatus.Verified) return ConflictProblem("Verified documents cannot be edited.");
@@ -59,9 +67,10 @@ public class CustomerDocumentsController(AppDbContext db, ICurrentUser user) : A
         db.Audit("CustomerDocument.Updated", document, "Re-submitted for review");
         await db.SaveChangesAsync(ct);
 
-        return DocumentResponse.From(document);
+        return Present(document);
     }
 
+    [Authorize(Roles = Roles.Credit)]
     [HttpPost("{id:int}/review")]
     public async Task<ActionResult<DocumentResponse>> Review(int customerId, int id, DocumentReviewRequest request, CancellationToken ct)
     {
@@ -80,12 +89,14 @@ public class CustomerDocumentsController(AppDbContext db, ICurrentUser user) : A
         db.Audit($"CustomerDocument.{status}", document, request.Notes);
         await db.SaveChangesAsync(ct);
 
-        return DocumentResponse.From(document);
+        return Present(document);
     }
 
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int customerId, int id, CancellationToken ct)
     {
+        if (!await access.CanAccessCustomerAsync(customerId, ct)) return NotFound();
+
         var document = await db.CustomerDocuments.FirstOrDefaultAsync(d => d.Id == id && d.CustomerId == customerId, ct);
         if (document is null) return NotFound();
         if (document.Status == DocumentStatus.Verified) return ConflictProblem("Verified documents cannot be deleted.");
@@ -94,6 +105,13 @@ public class CustomerDocumentsController(AppDbContext db, ICurrentUser user) : A
         db.Audit("CustomerDocument.Deleted", document, $"{document.Type}: {document.FileName}");
         await db.SaveChangesAsync(ct);
         return NoContent();
+    }
+
+    // Applicants see the review outcome and notes, but not which staff member reviewed the document.
+    private DocumentResponse Present(CustomerDocument d)
+    {
+        var response = DocumentResponse.From(d);
+        return access.IsStaff ? response : response with { ReviewedBy = null };
     }
 
     private static void Apply(CustomerDocument d, DocumentRequest r)

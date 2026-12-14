@@ -23,13 +23,13 @@ public class AuthController(AppDbContext db, TokenService tokens) : ControllerBa
         if (await db.Users.AnyAsync(u => u.Username == username, ct))
             return Problem(statusCode: StatusCodes.Status409Conflict, detail: "Username is already taken.");
 
-        var user = new AppUser { Username = username };
+        var user = new AppUser { Username = username, Role = UserRole.Applicant };
         user.PasswordHash = _hasher.HashPassword(user, request.Password);
         db.Users.Add(user);
         await db.SaveChangesAsync(ct);
 
         var (token, expires) = tokens.CreateToken(user);
-        return StatusCode(StatusCodes.Status201Created, new AuthResponse(token, expires, user.Username));
+        return StatusCode(StatusCodes.Status201Created, new AuthResponse(token, expires, user.Username, user.Role.ToString()));
     }
 
     [HttpPost("login")]
@@ -43,6 +43,6 @@ public class AuthController(AppDbContext db, TokenService tokens) : ControllerBa
         if (!valid) return Unauthorized(new ProblemDetails { Status = 401, Detail = "Invalid username or password." });
 
         var (token, expires) = tokens.CreateToken(user!);
-        return new AuthResponse(token, expires, user!.Username);
+        return new AuthResponse(token, expires, user!.Username, user.Role.ToString());
     }
 }

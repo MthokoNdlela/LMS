@@ -2,11 +2,14 @@ using LoanManagement.Api.Data;
 using LoanManagement.Api.Dtos;
 using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace LoanManagement.Api.Controllers;
 
+// Staff only: assessments hold income details and the credit bureau result; only credit officers may run them.
+[Authorize(Roles = Roles.Staff)]
 [Route("api/loan-applications/{applicationId:int}/assessments")]
 public class AffordabilityAssessmentsController(AppDbContext db, ICurrentUser user, ICreditBureau bureau) : ApiControllerBase
 {
@@ -30,6 +33,7 @@ public class AffordabilityAssessmentsController(AppDbContext db, ICurrentUser us
         return assessment is null ? NotFound() : AssessmentResponse.From(assessment);
     }
 
+    [Authorize(Roles = Roles.Credit)]
     [HttpPost]
     public async Task<ActionResult<AssessmentResponse>> Create(int applicationId, AssessmentRequest request, CancellationToken ct)
     {

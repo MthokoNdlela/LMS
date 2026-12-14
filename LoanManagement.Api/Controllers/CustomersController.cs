@@ -1,18 +1,27 @@
 using LoanManagement.Api.Data;
 using LoanManagement.Api.Dtos;
 using LoanManagement.Api.Models;
+using LoanManagement.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace LoanManagement.Api.Controllers;
 
 [Route("api/[controller]")]
-public class CustomersController(AppDbContext db) : ApiControllerBase
+public class CustomersController(AppDbContext db, IAccess access) : ApiControllerBase
 {
+    // Admins see every customer; an Applicant sees only their own profile (or nothing until they create it).
     [HttpGet]
     public async Task<ActionResult<IEnumerable<CustomerResponse>>> GetAll([FromQuery] string? search, CancellationToken ct)
     {
         var query = db.Customers.AsNoTracking();
+        if (!access.IsStaff)
+        {
+            var ownId = await access.CustomerIdAsync(ct);
+            query = query.Where(c => c.Id == ownId);
+        }
+
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
@@ -21,34 +30,69 @@ public class CustomersController(AppDbContext db) : ApiControllerBase
         }
 
         var customers = await query.OrderBy(c => c.LastName).ThenBy(c => c.FirstName).ToListAsync(ct);
-        return Ok(customers.Select(CustomerResponse.From));
+        return Ok(customers.Select(Present));
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<CustomerResponse>> Get(int id, CancellationToken ct)
     {
+        if (!await access.CanAccessCustomerAsync(id, ct)) return NotFound();
+
         var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct);
-        return customer is null ? NotFound() : CustomerResponse.From(customer);
+        if (customer is null) return NotFound();
+
+        // Opening a customer file by staff is recorded (requirement 9.2).
+        if (access.IsStaff)
+        {
+            db.AuditRead(nameof(Customer), id);
+            await db.SaveChangesAsync(ct);
+        }
+        return Present(customer);
     }
 
+    private CustomerResponse Present(Customer customer)
+    {
+        var response = CustomerResponse.From(customer);
+        return access.SeesFullIdentity ? response : response.MaskIdentity();
+    }
+
+    // An Applicant creates their own single profile, which is linked to their login. Admins create any customer.
     [HttpPost]
     public async Task<ActionResult<CustomerResponse>> Create(CustomerRequest request, CancellationToken ct)
     {
+        if (!access.SeesFullIdentity) return Forbid();
+
+        AppUser? owner = null;
+        if (!access.IsStaff)
+        {
+            if (await access.CustomerIdAsync(ct) is not null)
+                return ConflictProblem("You already have a profile. Edit it instead of creating another.");
+
+            var userId = access.UserId;
+            owner = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+            if (owner is null) return Unauthorized();
+        }
+
         if (!IsAdult(request.DateOfBirth!.Value)) return Invalid(nameof(request.DateOfBirth), "Customer must be at least 18 years old.");
         if (await Duplicate(request, null, ct) is { } conflict) return conflict;
 
         var customer = new Customer();
         Apply(customer, request);
         db.Customers.Add(customer);
+        if (owner is not null) owner.Customer = customer;
         db.Audit("Customer.Created", customer, $"{customer.FirstName} {customer.LastName}");
         await db.SaveChangesAsync(ct);
 
-        return CreatedAtAction(nameof(Get), new { id = customer.Id }, CustomerResponse.From(customer));
+        return CreatedAtAction(nameof(Get), new { id = customer.Id }, Present(customer));
     }
 
     [HttpPut("{id:int}")]
     public async Task<ActionResult<CustomerResponse>> Update(int id, CustomerRequest request, CancellationToken ct)
     {
+        // Roles that only see masked identity numbers must not save a profile back over the real value.
+        if (!access.SeesFullIdentity) return Forbid();
+        if (!await access.CanAccessCustomerAsync(id, ct)) return NotFound();
+
         var customer = await db.Customers.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (customer is null) return NotFound();
         if (!IsAdult(request.DateOfBirth!.Value)) return Invalid(nameof(request.DateOfBirth), "Customer must be at least 18 years old.");
@@ -59,9 +103,10 @@ public class CustomersController(AppDbContext db) : ApiControllerBase
         db.Audit("Customer.Updated", customer);
         await db.SaveChangesAsync(ct);
 
-        return CustomerResponse.From(customer);
+        return Present(customer);
     }
 
+    [Authorize(Roles = Roles.Administrator)]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {

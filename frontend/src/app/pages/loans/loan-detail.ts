@@ -3,8 +3,9 @@ import { Component, OnInit, computed, inject, input, signal } from '@angular/cor
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Observable, forkJoin } from 'rxjs';
+import { Observable, forkJoin, of } from 'rxjs';
 import { Api } from '../../core/api';
+import { AuthService } from '../../core/auth.service';
 import { apiError } from '../../core/errors';
 import { blankToNull, today } from '../../core/format';
 import {
@@ -29,7 +30,7 @@ type Tab = 'schedule' | 'payments' | 'collections';
             <a [routerLink]="['/applications', l.loanApplicationId]">application</a>
           </span>
           <span class="spacer"></span>
-          @if (open()) {
+          @if (open() && auth.isAdmin()) {
             <button class="btn" type="button" [disabled]="busy()" (click)="lateFees(l.id)">Assess late fees</button>
           }
         </div>
@@ -64,6 +65,7 @@ type Tab = 'schedule' | 'payments' | 'collections';
             </dl>
           </div>
 
+          @if (auth.isAdmin()) {
           <div class="card">
             <h2>Status</h2>
             @if (l.status === 'Active') {
@@ -81,12 +83,15 @@ type Tab = 'schedule' | 'payments' | 'collections';
               <p class="muted">This loan is {{ (l.status | humanize).toLowerCase() }}; no further changes are possible.</p>
             }
           </div>
+          }
         </div>
 
         <div class="tabs">
           <button class="tab" type="button" [class.active]="tab() === 'schedule'" (click)="tab.set('schedule')">Repayment schedule</button>
           <button class="tab" type="button" [class.active]="tab() === 'payments'" (click)="tab.set('payments')">Payments ({{ payments().length }})</button>
-          <button class="tab" type="button" [class.active]="tab() === 'collections'" (click)="tab.set('collections')">Collections ({{ activities().length }})</button>
+          @if (auth.isAdmin()) {
+            <button class="tab" type="button" [class.active]="tab() === 'collections'" (click)="tab.set('collections')">Collections ({{ activities().length }})</button>
+          }
         </div>
 
         @if (tab() === 'schedule') {
@@ -121,7 +126,7 @@ type Tab = 'schedule' | 'payments' | 'collections';
         }
 
         @if (tab() === 'payments') {
-          @if (open()) {
+          @if (open() && auth.isAdmin()) {
             <form class="card" [formGroup]="paymentForm" (ngSubmit)="pay(l)">
               <h2>Record a payment</h2>
               <p class="muted">Applied to the oldest unpaid instalment first: fees, then interest, then principal.</p>
@@ -150,7 +155,7 @@ type Tab = 'schedule' | 'payments' | 'collections';
             } @else {
               <table class="table">
                 <thead>
-                  <tr><th>Date</th><th class="num">Amount</th><th>Method</th><th>Reference</th><th class="num">Fees</th><th class="num">Interest</th><th class="num">Principal</th><th>Received by</th><th></th></tr>
+                  <tr><th>Date</th><th class="num">Amount</th><th>Method</th><th>Reference</th><th class="num">Fees</th><th class="num">Interest</th><th class="num">Principal</th>@if (auth.isAdmin()) { <th>Received by</th> }<th></th></tr>
                 </thead>
                 <tbody>
                   @for (p of payments(); track p.id) {
@@ -162,7 +167,7 @@ type Tab = 'schedule' | 'payments' | 'collections';
                       <td class="num">{{ p.feesAllocated | number: '1.2-2' }}</td>
                       <td class="num">{{ p.interestAllocated | number: '1.2-2' }}</td>
                       <td class="num">{{ p.principalAllocated | number: '1.2-2' }}</td>
-                      <td>{{ p.receivedBy }}</td>
+                      @if (auth.isAdmin()) { <td>{{ p.receivedBy }}</td> }
                       <td class="right"><button class="btn sm" type="button" (click)="toggleAllocations(p)">{{ expanded()?.id === p.id ? 'Hide' : 'Allocation' }}</button></td>
                     </tr>
                     @if (expanded()?.id === p.id) {
@@ -181,7 +186,7 @@ type Tab = 'schedule' | 'payments' | 'collections';
           </div>
         }
 
-        @if (tab() === 'collections') {
+        @if (tab() === 'collections' && auth.isAdmin()) {
           @if (open()) {
             <form class="card" [formGroup]="activityForm" (ngSubmit)="logActivity(l.id)">
               <h2>Log collection activity</h2>
@@ -244,6 +249,7 @@ type Tab = 'schedule' | 'payments' | 'collections';
 })
 export class LoanDetail implements OnInit {
   private readonly api = inject(Api);
+  protected readonly auth = inject(AuthService);
 
   readonly id = input.required<string>();
 
@@ -392,7 +398,8 @@ export class LoanDetail implements OnInit {
       loan: this.api.loan(id),
       schedule: this.api.schedule(id),
       payments: this.api.payments(id),
-      activities: this.api.activities(id),
+      // Collection notes are internal, so only Admins can read them.
+      activities: this.auth.isAdmin() ? this.api.activities(id) : of([] as CollectionActivity[]),
     }).subscribe({
       next: (data) => {
         this.loan.set(data.loan);

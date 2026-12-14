@@ -14,4 +14,6 @@ public class LoginRequest
     [Required] public string Password { get; set; } = string.Empty;
 }
 
-public record AuthResponse(string Token, DateTime ExpiresAt, string Username);
+public record AuthResponse(string Token, DateTime ExpiresAt, string Username, string Role);
+
+public record MeResponse(int Id, string Username, string Role, int? CustomerId);

@@ -21,46 +21,88 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<CollectionActivity> CollectionActivities => Set<CollectionActivity>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<AppUser> Users => Set<AppUser>();
+    public DbSet<LendingRegistration> LendingRegistrations => Set<LendingRegistration>();
+    public DbSet<RegulatoryParameter> RegulatoryParameters => Set<RegulatoryParameter>();
+    public DbSet<PublicHoliday> PublicHolidays => Set<PublicHoliday>();
+    public DbSet<ComplianceObligation> ComplianceObligations => Set<ComplianceObligation>();
 
-    private readonly List<(AuditLog Log, object Entity)> _pendingAudit = [];
+    // The hash chain is built one writer at a time. This only covers a single API instance; running several
+    // instances needs a database-level lock (for example sp_getapplock) around the chain insert.
+    private static readonly SemaphoreSlim AuditChainLock = new(1, 1);
+
+    private readonly List<(AuditLog Log, object? Entity)> _pendingAudit = [];
 
     // Queues an audit entry that is written in the same transaction as the next SaveChangesAsync,
     // after the entity has its database-generated Id.
-    public void Audit(string action, object entity, string? details = null)
+    public void Audit(string action, object entity, string? details = null, string? reason = null)
     {
         _pendingAudit.Add((new AuditLog
         {
             Action = action,
             EntityType = entity.GetType().Name,
-            Details = details is { Length: > 2000 } ? details[..2000] : details
+            Details = Truncate(details, 2000),
+            Reason = Truncate(reason, 500)
         }, entity));
     }
 
+    // Records that a sensitive record was viewed, with the purpose where one was given.
+    public void AuditRead(string entityType, int entityId, string? reason = null)
+    {
+        _pendingAudit.Add((new AuditLog
+        {
+            Action = $"{entityType}.Viewed",
+            EntityType = entityType,
+            EntityId = entityId,
+            IsRead = true,
+            Reason = Truncate(reason, 500)
+        }, null));
+    }
+
+    private static string? Truncate(string? value, int max) => value is not null && value.Length > max ? value[..max] : value;
+
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        // Audit entries are append-only: nothing may edit or delete one.
+        if (ChangeTracker.Entries<AuditLog>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Audit log entries cannot be changed or deleted.");
+
         if (_pendingAudit.Count == 0) return await base.SaveChangesAsync(cancellationToken);
 
         var pending = _pendingAudit.ToList();
         _pendingAudit.Clear();
 
-        await using var transaction = Database.CurrentTransaction is null
-            ? await Database.BeginTransactionAsync(cancellationToken)
-            : null;
-
-        var result = await base.SaveChangesAsync(cancellationToken);
-
-        foreach (var (log, entity) in pending)
+        await AuditChainLock.WaitAsync(cancellationToken);
+        try
         {
-            log.Timestamp = DateTime.UtcNow;
-            log.UserId = currentUser.UserId;
-            log.Username = currentUser.Username;
-            log.EntityId = Entry(entity).Property("Id").CurrentValue as int?;
-            AuditLogs.Add(log);
-        }
-        await base.SaveChangesAsync(cancellationToken);
+            await using var transaction = Database.CurrentTransaction is null
+                ? await Database.BeginTransactionAsync(cancellationToken)
+                : null;
 
-        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
-        return result;
+            var result = await base.SaveChangesAsync(cancellationToken);
+
+            var previousHash = await AuditLogs.AsNoTracking().OrderByDescending(a => a.Id)
+                .Select(a => a.Hash).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
+
+            foreach (var (log, entity) in pending)
+            {
+                log.Timestamp = DateTime.UtcNow;
+                log.UserId = currentUser.UserId;
+                log.Username = currentUser.Username;
+                if (entity is not null) log.EntityId = Entry(entity).Property("Id").CurrentValue as int?;
+                log.PreviousHash = previousHash;
+                log.Hash = AuditHasher.Compute(log);
+                previousHash = log.Hash;
+                AuditLogs.Add(log);
+            }
+            await base.SaveChangesAsync(cancellationToken);
+
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+            return result;
+        }
+        finally
+        {
+            AuditChainLock.Release();
+        }
     }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -218,14 +260,68 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.Action).HasMaxLength(100);
             e.Property(x => x.EntityType).HasMaxLength(100);
             e.Property(x => x.Details).HasMaxLength(2000);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.PreviousHash).HasMaxLength(64);
+            e.Property(x => x.Hash).HasMaxLength(64);
             e.HasIndex(x => new { x.EntityType, x.EntityId });
             e.HasIndex(x => x.Timestamp);
+        });
+
+        modelBuilder.Entity<LendingRegistration>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.RegistrationNumber).HasMaxLength(50);
+            e.Property(x => x.RegisteredActivities).HasMaxLength(500);
+            e.Property(x => x.Conditions).HasMaxLength(2000);
+            e.Property(x => x.EmergencyStopReason).HasMaxLength(500);
+            e.Property(x => x.AppliedOverrideLegalAdvice).HasMaxLength(2000);
+            e.Property(x => x.AppliedOverrideBy).HasMaxLength(100);
+            e.Property(x => x.UpdatedBy).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<RegulatoryParameter>(e =>
+        {
+            e.Property(x => x.Key).HasMaxLength(100);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Category).HasMaxLength(50);
+            e.Property(x => x.Value).HasMaxLength(4000);
+            e.Property(x => x.Unit).HasMaxLength(30);
+            e.Property(x => x.LegalSource).HasMaxLength(300);
+            e.Property(x => x.ProposedBy).HasMaxLength(100);
+            e.Property(x => x.ChangeReason).HasMaxLength(500);
+            e.Property(x => x.ReviewedBy).HasMaxLength(100);
+            e.Property(x => x.ReviewNote).HasMaxLength(500);
+            e.HasIndex(x => new { x.Key, x.EffectiveFrom });
+            e.HasIndex(x => x.Status);
+        });
+
+        modelBuilder.Entity<PublicHoliday>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.AddedBy).HasMaxLength(100);
+            e.HasIndex(x => x.Date).IsUnique();
+        });
+
+        modelBuilder.Entity<ComplianceObligation>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.LegalSource).HasMaxLength(300);
+            e.Property(x => x.DueDateRule).HasMaxLength(500);
+            e.Property(x => x.Owner).HasMaxLength(100);
+            e.Property(x => x.EvidenceReference).HasMaxLength(500);
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.Property(x => x.UpdatedBy).HasMaxLength(100);
         });
 
         modelBuilder.Entity<AppUser>(e =>
         {
             e.Property(x => x.Username).HasMaxLength(100);
+            // Accounts that existed before roles were introduced become Administrators when the migration runs.
+            e.Property(x => x.Role).HasDefaultValue(UserRole.Administrator);
             e.HasIndex(x => x.Username).IsUnique();
+            e.HasIndex(x => x.CustomerId).IsUnique();
+            e.HasOne(x => x.Customer).WithMany()
+                .HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

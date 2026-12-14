@@ -41,8 +41,9 @@ public record CollectionActivityResponse(
 
 public record AuditLogResponse(
     int Id, DateTime Timestamp, int? UserId, string Username, string Action, string EntityType, int? EntityId,
-    string? Details)
+    string? Details, string? Reason, bool IsRead, string Hash)
 {
     public static AuditLogResponse From(AuditLog a) =>
-        new(a.Id, a.Timestamp, a.UserId, a.Username, a.Action, a.EntityType, a.EntityId, a.Details);
+        new(a.Id, a.Timestamp, a.UserId, a.Username, a.Action, a.EntityType, a.EntityId, a.Details, a.Reason, a.IsRead,
+            a.Hash);
 }

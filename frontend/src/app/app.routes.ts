@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard } from './core/auth.http';
+import { adminGuard, authGuard, roleGuard } from './core/auth.http';
 import { Shell } from './layout/shell';
 
 export const routes: Routes = [
@@ -10,19 +10,27 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
-      { path: 'dashboard', loadComponent: () => import('./pages/dashboard/dashboard').then((m) => m.Dashboard) },
-      { path: 'customers', loadComponent: () => import('./pages/customers/customer-list').then((m) => m.CustomerList) },
+      // Staff only (the API enforces this too).
+      { path: 'dashboard', canActivate: [adminGuard], loadComponent: () => import('./pages/dashboard/dashboard').then((m) => m.Dashboard) },
+      { path: 'customers', canActivate: [adminGuard], loadComponent: () => import('./pages/customers/customer-list').then((m) => m.CustomerList) },
+      { path: 'products', canActivate: [adminGuard], loadComponent: () => import('./pages/products/product-list').then((m) => m.ProductList) },
+      { path: 'audit', canActivate: [roleGuard('Administrator', 'ComplianceOfficer', 'Auditor')], loadComponent: () => import('./pages/audit/audit-log').then((m) => m.AuditLogPage) },
+      { path: 'compliance/registration', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/registration').then((m) => m.RegistrationPage) },
+      { path: 'compliance/parameters', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/parameters').then((m) => m.ParametersPage) },
+      { path: 'compliance/calendar', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/calendar').then((m) => m.CalendarPage) },
+      { path: 'admin/users', canActivate: [roleGuard('Administrator')], loadComponent: () => import('./pages/admin/users').then((m) => m.UsersPage) },
+      // Applicants land here.
+      { path: 'home', loadComponent: () => import('./pages/dashboard/applicant-home').then((m) => m.ApplicantHome) },
+      // Shared: Admins see everything, Applicants only their own records (the API scopes the data).
       { path: 'customers/new', loadComponent: () => import('./pages/customers/customer-form').then((m) => m.CustomerForm) },
       { path: 'customers/:id', loadComponent: () => import('./pages/customers/customer-detail').then((m) => m.CustomerDetail) },
       { path: 'customers/:id/edit', loadComponent: () => import('./pages/customers/customer-form').then((m) => m.CustomerForm) },
-      { path: 'products', loadComponent: () => import('./pages/products/product-list').then((m) => m.ProductList) },
       { path: 'applications', loadComponent: () => import('./pages/applications/application-list').then((m) => m.ApplicationList) },
       { path: 'applications/new', loadComponent: () => import('./pages/applications/application-form').then((m) => m.ApplicationForm) },
       { path: 'applications/:id', loadComponent: () => import('./pages/applications/application-detail').then((m) => m.ApplicationDetail) },
       { path: 'applications/:id/edit', loadComponent: () => import('./pages/applications/application-form').then((m) => m.ApplicationForm) },
       { path: 'loans', loadComponent: () => import('./pages/loans/loan-list').then((m) => m.LoanList) },
       { path: 'loans/:id', loadComponent: () => import('./pages/loans/loan-detail').then((m) => m.LoanDetail) },
-      { path: 'audit', loadComponent: () => import('./pages/audit/audit-log').then((m) => m.AuditLogPage) },
     ],
   },
   { path: '**', redirectTo: '' },

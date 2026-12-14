@@ -4,6 +4,7 @@ import { CanActivateFn, Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 import { API_URL } from './config';
+import { Role } from './models';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   if (!req.url.startsWith(API_URL)) return next(req);
@@ -26,3 +27,19 @@ export const authGuard: CanActivateFn = (_route, state) => {
   if (auth.isAuthenticated()) return true;
   return inject(Router).createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
 };
+
+// Staff-only pages (any back-office role). The API refuses these calls anyway; this just sends an Applicant
+// somewhere useful.
+export const adminGuard: CanActivateFn = () => {
+  if (inject(AuthService).isAdmin()) return true;
+  return inject(Router).createUrlTree(['/home']);
+};
+
+// Pages limited to specific roles.
+export const roleGuard =
+  (...roles: Role[]): CanActivateFn =>
+  () => {
+    const auth = inject(AuthService);
+    if (auth.hasRole(...roles)) return true;
+    return inject(Router).createUrlTree([auth.isAdmin() ? '/dashboard' : '/home']);
+  };

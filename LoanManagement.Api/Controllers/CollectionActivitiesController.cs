@@ -2,11 +2,14 @@ using LoanManagement.Api.Data;
 using LoanManagement.Api.Dtos;
 using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace LoanManagement.Api.Controllers;
 
+// Staff only: collection notes and promises to pay are internal; only collections agents may write them.
+[Authorize(Roles = Roles.Staff)]
 [Route("api/collection-activities")]
 public class CollectionActivitiesController(AppDbContext db, ICurrentUser user) : ApiControllerBase
 {
@@ -29,6 +32,7 @@ public class CollectionActivitiesController(AppDbContext db, ICurrentUser user) 
         return activity is null ? NotFound() : CollectionActivityResponse.From(activity);
     }
 
+    [Authorize(Roles = Roles.Collections)]
     [HttpPost]
     public async Task<ActionResult<CollectionActivityResponse>> Create(CollectionActivityRequest request, CancellationToken ct)
     {
@@ -65,6 +69,7 @@ public class CollectionActivitiesController(AppDbContext db, ICurrentUser user) 
         return CreatedAtAction(nameof(Get), new { id = activity.Id }, CollectionActivityResponse.From(activity));
     }
 
+    [Authorize(Roles = Roles.Collections)]
     [HttpPost("{id:int}/promise-status")]
     public async Task<ActionResult<CollectionActivityResponse>> UpdatePromiseStatus(
         int id, PromiseStatusRequest request, CancellationToken ct)

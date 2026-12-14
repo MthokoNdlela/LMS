@@ -40,6 +40,7 @@ a:hover { text-decoration: underline; }
 .mt { margin-top: 16px; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .spacer { flex: 1; }
+.grow { flex: 1; min-width: 200px; }
 
 /* Layout */
 .page { padding: 24px 28px; max-width: 1200px; }
@@ -145,6 +146,10 @@ input.ng-invalid.ng-touched, select.ng-invalid.ng-touched { border-color: var(--
 .sidebar nav a { color: #cfd6e8; padding: 9px 12px; border-radius: 8px; text-decoration: none; }
 .sidebar nav a:hover { background: rgba(255, 255, 255, 0.07); }
 .sidebar nav a.active { background: var(--primary); color: #fff; }
+.sidebar nav .nav-heading { margin: 14px 12px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #8f9bb8; }
+.banner { padding: 9px 28px; font-weight: 600; border-bottom: 1px solid; }
+.banner.warn { background: var(--warn-bg); color: var(--warn); border-color: #f1dc9a; }
+.banner.bad { background: var(--bad-bg); color: var(--bad); border-color: #f5b5b5; }
 .sidebar .user { border-top: 1px solid rgba(255, 255, 255, 0.12); padding: 14px 10px 0; display: flex; flex-direction: column; gap: 8px; }
 .sidebar .user .btn { background: transparent; color: #cfd6e8; border-color: rgba(255, 255, 255, 0.25); justify-content: center; }
 .sidebar .user .btn:hover { background: rgba(255, 255, 255, 0.1); }

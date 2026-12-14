@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Observable, forkJoin, of, switchMap } from 'rxjs';
 import { Api } from '../../core/api';
+import { AuthService } from '../../core/auth.service';
 import { apiError } from '../../core/errors';
 import { blankToNull, today } from '../../core/format';
 import { Assessment, CustomerDocument, LoanApplication, REQUIRED_DOCUMENT_TYPES } from '../../core/models';
@@ -24,7 +25,7 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
             <a class="btn" [routerLink]="['/applications', a.id, 'edit']">Edit</a>
             <button class="btn primary" type="button" [disabled]="busy()" (click)="action('submit')">Submit</button>
           }
-          @if (a.status === 'Submitted') {
+          @if (a.status === 'Submitted' && auth.isAdmin()) {
             <button class="btn primary" type="button" [disabled]="busy()" (click)="action('review')">Start review</button>
           }
           @if (a.status === 'Draft' || a.status === 'Submitted' || a.status === 'UnderReview') {
@@ -47,7 +48,7 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
               <dt>Created</dt><dd>{{ a.createdAt | date: 'medium' }}</dd>
               @if (a.submittedAt) { <dt>Submitted</dt><dd>{{ a.submittedAt | date: 'medium' }}</dd> }
               @if (a.decidedAt) {
-                <dt>Decided</dt><dd>{{ a.decidedAt | date: 'medium' }} by {{ a.decidedBy }}</dd>
+                <dt>Decided</dt><dd>{{ a.decidedAt | date: 'medium' }}{{ a.decidedBy ? ' by ' + a.decidedBy : '' }}</dd>
                 <dt>Reason</dt><dd>{{ a.decisionReason || '-' }}</dd>
               }
             </dl>
@@ -64,6 +65,7 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
           </div>
         </div>
 
+        @if (auth.isAdmin()) {
         <div class="card">
           <h2>Affordability assessments</h2>
           @if (assessments().length === 0) {
@@ -146,8 +148,9 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
             </form>
           }
         </div>
+        }
 
-        @if (a.status === 'UnderReview') {
+        @if (a.status === 'UnderReview' && auth.isAdmin()) {
           <div class="card">
             <h2>Decision</h2>
             @if (!ready()) {
@@ -184,6 +187,7 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
 })
 export class ApplicationDetail implements OnInit {
   private readonly api = inject(Api);
+  protected readonly auth = inject(AuthService);
 
   readonly id = input.required<string>();
 
@@ -275,7 +279,8 @@ export class ApplicationDetail implements OnInit {
         switchMap((application) =>
           forkJoin({
             application: of(application),
-            assessments: this.api.assessments(id),
+            // Assessments hold income and credit bureau details, so only Admins can read them.
+            assessments: this.auth.isAdmin() ? this.api.assessments(id) : of([] as Assessment[]),
             documents: this.api.documents(application.customerId),
           }),
         ),

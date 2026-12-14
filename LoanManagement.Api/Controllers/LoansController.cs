@@ -2,6 +2,7 @@ using LoanManagement.Api.Data;
 using LoanManagement.Api.Dtos;
 using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,8 +11,9 @@ namespace LoanManagement.Api.Controllers;
 public record LateFeeResult(int InstallmentsCharged, decimal FeesCharged, LoanResponse Loan);
 
 // Loans are created by approving a loan application; they are never created or deleted directly.
+// Admins see every loan; an Applicant sees only their own and cannot change status or assess fees.
 [Route("api/[controller]")]
-public class LoansController(AppDbContext db) : ApiControllerBase
+public class LoansController(AppDbContext db, IAccess access) : ApiControllerBase
 {
     private IQueryable<Loan> Loans =>
         db.Loans.Include(l => l.Customer).Include(l => l.LoanProduct).Include(l => l.Schedule);
@@ -21,7 +23,12 @@ public class LoansController(AppDbContext db) : ApiControllerBase
         [FromQuery] int? customerId, [FromQuery] LoanStatus? status, [FromQuery] bool? inArrears, CancellationToken ct)
     {
         var query = Loans.AsNoTracking();
-        if (customerId is not null) query = query.Where(l => l.CustomerId == customerId);
+        if (!access.IsStaff)
+        {
+            var ownId = await access.CustomerIdAsync(ct);
+            query = query.Where(l => l.CustomerId == ownId);
+        }
+        else if (customerId is not null) query = query.Where(l => l.CustomerId == customerId);
         if (status is not null) query = query.Where(l => l.Status == status);
 
         var today = Today;
@@ -36,13 +43,15 @@ public class LoansController(AppDbContext db) : ApiControllerBase
     public async Task<ActionResult<LoanResponse>> Get(int id, CancellationToken ct)
     {
         var loan = await Loans.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id, ct);
-        return loan is null ? NotFound() : LoanResponse.From(loan, Today);
+        if (loan is null || !await access.CanAccessCustomerAsync(loan.CustomerId, ct)) return NotFound();
+        return LoanResponse.From(loan, Today);
     }
 
     [HttpGet("{id:int}/schedule")]
     public async Task<ActionResult<IEnumerable<ScheduleResponse>>> GetSchedule(int id, CancellationToken ct)
     {
-        if (!await db.Loans.AnyAsync(l => l.Id == id, ct)) return NotFound();
+        var customerId = await db.Loans.AsNoTracking().Where(l => l.Id == id).Select(l => (int?)l.CustomerId).FirstOrDefaultAsync(ct);
+        if (customerId is null || !await access.CanAccessCustomerAsync(customerId.Value, ct)) return NotFound();
 
         var schedule = await db.RepaymentSchedules.AsNoTracking()
             .Where(s => s.LoanId == id).OrderBy(s => s.InstallmentNumber).ToListAsync(ct);
@@ -51,6 +60,7 @@ public class LoansController(AppDbContext db) : ApiControllerBase
     }
 
     // Allowed: Active -> Defaulted, Defaulted -> Active, Defaulted -> WrittenOff. Settled is set by payments.
+    [Authorize(Roles = Roles.Servicing)]
     [HttpPost("{id:int}/status")]
     public async Task<ActionResult<LoanResponse>> UpdateStatus(int id, LoanStatusRequest request, CancellationToken ct)
     {
@@ -76,6 +86,7 @@ public class LoansController(AppDbContext db) : ApiControllerBase
     }
 
     // Adds the product's late fee to each installment that is past its grace period and still unpaid.
+    [Authorize(Roles = Roles.Servicing)]
     [HttpPost("{id:int}/late-fees")]
     public async Task<ActionResult<LateFeeResult>> AssessLateFees(int id, CancellationToken ct)
     {

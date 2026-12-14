@@ -1,31 +1,38 @@
 using LoanManagement.Api.Data;
 using LoanManagement.Api.Dtos;
 using LoanManagement.Api.Models;
+using LoanManagement.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace LoanManagement.Api.Controllers;
 
+// Everyone can read the active products (applicants need them to apply); only Admins can change them.
+// Applicants do not receive the internal affordability policy (stress margin and bureau thresholds).
 [Route("api/loan-products")]
-public class LoanProductsController(AppDbContext db) : ApiControllerBase
+public class LoanProductsController(AppDbContext db, IAccess access) : ApiControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IEnumerable<LoanProductResponse>>> GetAll([FromQuery] bool? active, CancellationToken ct)
     {
         var query = db.LoanProducts.AsNoTracking();
+        if (!access.IsStaff) active = true;
         if (active is not null) query = query.Where(p => p.IsActive == active);
 
         var products = await query.OrderBy(p => p.Name).ToListAsync(ct);
-        return Ok(products.Select(LoanProductResponse.From));
+        return Ok(products.Select(Present));
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<LoanProductResponse>> Get(int id, CancellationToken ct)
     {
         var product = await db.LoanProducts.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
-        return product is null ? NotFound() : LoanProductResponse.From(product);
+        if (product is null || (!access.IsStaff && !product.IsActive)) return NotFound();
+        return Present(product);
     }
 
+    [Authorize(Roles = Roles.Administrator)]
     [HttpPost]
     public async Task<ActionResult<LoanProductResponse>> Create(LoanProductRequest request, CancellationToken ct)
     {
@@ -41,6 +48,7 @@ public class LoanProductsController(AppDbContext db) : ApiControllerBase
     }
 
     // Existing loans keep the terms they were approved with, so editing a product only affects new applications.
+    [Authorize(Roles = Roles.Administrator)]
     [HttpPut("{id:int}")]
     public async Task<ActionResult<LoanProductResponse>> Update(int id, LoanProductRequest request, CancellationToken ct)
     {
@@ -55,6 +63,7 @@ public class LoanProductsController(AppDbContext db) : ApiControllerBase
         return LoanProductResponse.From(product);
     }
 
+    [Authorize(Roles = Roles.Administrator)]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
@@ -68,6 +77,12 @@ public class LoanProductsController(AppDbContext db) : ApiControllerBase
         db.Audit("LoanProduct.Deleted", product, product.Name);
         await db.SaveChangesAsync(ct);
         return NoContent();
+    }
+
+    private LoanProductResponse Present(LoanProduct product)
+    {
+        var response = LoanProductResponse.From(product);
+        return access.IsStaff ? response : response.ForApplicant();
     }
 
     private Task<bool> NameTaken(string name, int? excludeId, CancellationToken ct)

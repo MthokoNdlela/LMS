@@ -2,13 +2,17 @@ using LoanManagement.Api.Data;
 using LoanManagement.Api.Dtos;
 using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace LoanManagement.Api.Controllers;
 
+// Applicants work only with their own applications (create, edit a draft, submit, withdraw).
+// Starting a review and deciding are limited to credit officers. New applications, submissions and approvals
+// are refused while the lending gate is closed (emergency stop, regulator stop, or not registered in production).
 [Route("api/loan-applications")]
-public class LoanApplicationsController(AppDbContext db, ICurrentUser user) : ApiControllerBase
+public class LoanApplicationsController(AppDbContext db, ICurrentUser user, IAccess access, ILendingGate gate) : ApiControllerBase
 {
     private static readonly DocumentType[] RequiredDocuments =
         [DocumentType.IdDocument, DocumentType.ProofOfAddress, DocumentType.ProofOfIncome];
@@ -21,24 +25,41 @@ public class LoanApplicationsController(AppDbContext db, ICurrentUser user) : Ap
         [FromQuery] int? customerId, [FromQuery] ApplicationStatus? status, CancellationToken ct)
     {
         var query = Applications.AsNoTracking();
-        if (customerId is not null) query = query.Where(a => a.CustomerId == customerId);
+        if (!access.IsStaff)
+        {
+            var ownId = await access.CustomerIdAsync(ct);
+            query = query.Where(a => a.CustomerId == ownId);
+        }
+        else if (customerId is not null) query = query.Where(a => a.CustomerId == customerId);
         if (status is not null) query = query.Where(a => a.Status == status);
 
         var applications = await query.OrderByDescending(a => a.CreatedAt).ToListAsync(ct);
-        return Ok(applications.Select(LoanApplicationResponse.From));
+        return Ok(applications.Select(Present));
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<LoanApplicationResponse>> Get(int id, CancellationToken ct)
     {
         var application = await Applications.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, ct);
-        return application is null ? NotFound() : LoanApplicationResponse.From(application);
+        if (application is null || !await access.CanAccessCustomerAsync(application.CustomerId, ct)) return NotFound();
+        return Present(application);
     }
 
     [HttpPost]
     public async Task<ActionResult<LoanApplicationResponse>> Create(LoanApplicationRequest request, CancellationToken ct)
     {
-        var customer = await db.Customers.FirstOrDefaultAsync(c => c.Id == request.CustomerId, ct);
+        if (await LendingBlocked(ct) is { } blocked) return blocked;
+
+        // An Applicant always applies as themselves, whatever customer id the request carries.
+        var customerId = request.CustomerId;
+        if (!access.IsStaff)
+        {
+            var ownId = await access.CustomerIdAsync(ct);
+            if (ownId is null) return Invalid(nameof(request.CustomerId), "Create your profile before applying for a loan.");
+            customerId = ownId.Value;
+        }
+
+        var customer = await db.Customers.FirstOrDefaultAsync(c => c.Id == customerId, ct);
         if (customer is null) return Invalid(nameof(request.CustomerId), "Customer does not exist.");
 
         var product = await db.LoanProducts.FirstOrDefaultAsync(p => p.Id == request.LoanProductId, ct);
@@ -60,16 +81,16 @@ public class LoanApplicationsController(AppDbContext db, ICurrentUser user) : Ap
             $"{application.ApplicationNumber}: {application.RequestedAmount:0.00} over {application.TermMonths} months");
         await db.SaveChangesAsync(ct);
 
-        return CreatedAtAction(nameof(Get), new { id = application.Id }, LoanApplicationResponse.From(application));
+        return CreatedAtAction(nameof(Get), new { id = application.Id }, Present(application));
     }
 
     [HttpPut("{id:int}")]
     public async Task<ActionResult<LoanApplicationResponse>> Update(int id, LoanApplicationRequest request, CancellationToken ct)
     {
         var application = await Applications.FirstOrDefaultAsync(a => a.Id == id, ct);
-        if (application is null) return NotFound();
+        if (application is null || !await access.CanAccessCustomerAsync(application.CustomerId, ct)) return NotFound();
         if (application.Status != ApplicationStatus.Draft) return ConflictProblem("Only draft applications can be edited.");
-        if (request.CustomerId != application.CustomerId)
+        if (access.IsStaff && request.CustomerId != application.CustomerId)
             return Invalid(nameof(request.CustomerId), "An application cannot be moved to another customer.");
 
         var product = await db.LoanProducts.FirstOrDefaultAsync(p => p.Id == request.LoanProductId, ct);
@@ -84,14 +105,19 @@ public class LoanApplicationsController(AppDbContext db, ICurrentUser user) : Ap
         db.Audit("LoanApplication.Updated", application);
         await db.SaveChangesAsync(ct);
 
-        return LoanApplicationResponse.From(application);
+        return Present(application);
     }
 
     [HttpPost("{id:int}/submit")]
-    public Task<ActionResult<LoanApplicationResponse>> Submit(int id, CancellationToken ct) =>
-        Transition(id, [ApplicationStatus.Draft], ApplicationStatus.Submitted, "LoanApplication.Submitted", ct,
-            a => a.SubmittedAt = DateTime.UtcNow);
+    public async Task<ActionResult<LoanApplicationResponse>> Submit(int id, CancellationToken ct)
+    {
+        if (await LendingBlocked(ct) is { } blocked) return blocked;
 
+        return await Transition(id, [ApplicationStatus.Draft], ApplicationStatus.Submitted, "LoanApplication.Submitted", ct,
+            a => a.SubmittedAt = DateTime.UtcNow);
+    }
+
+    [Authorize(Roles = Roles.Credit)]
     [HttpPost("{id:int}/review")]
     public Task<ActionResult<LoanApplicationResponse>> StartReview(int id, CancellationToken ct) =>
         Transition(id, [ApplicationStatus.Submitted], ApplicationStatus.UnderReview, "LoanApplication.ReviewStarted", ct);
@@ -103,6 +129,7 @@ public class LoanApplicationsController(AppDbContext db, ICurrentUser user) : Ap
 
     // Declining needs a reason. Approving requires verified documents and a passing (or referred) affordability
     // assessment, then creates the loan and its repayment schedule in the same transaction.
+    [Authorize(Roles = Roles.Credit)]
     [HttpPost("{id:int}/decision")]
     public async Task<ActionResult<LoanApplicationResponse>> Decide(int id, ApplicationDecisionRequest request, CancellationToken ct)
     {
@@ -123,6 +150,8 @@ public class LoanApplicationsController(AppDbContext db, ICurrentUser user) : Ap
             await db.SaveChangesAsync(ct);
             return LoanApplicationResponse.From(application);
         }
+
+        if (await LendingBlocked(ct) is { } blocked) return blocked;
 
         var disbursement = request.DisbursementDate ?? Today;
         if (disbursement < Today) return Invalid(nameof(request.DisbursementDate), "Disbursement date cannot be in the past.");
@@ -187,7 +216,7 @@ public class LoanApplicationsController(AppDbContext db, ICurrentUser user) : Ap
         Action<LoanApplication>? apply = null)
     {
         var application = await Applications.FirstOrDefaultAsync(a => a.Id == id, ct);
-        if (application is null) return NotFound();
+        if (application is null || !await access.CanAccessCustomerAsync(application.CustomerId, ct)) return NotFound();
         if (!from.Contains(application.Status))
             return ConflictProblem($"Cannot move an application from {application.Status} to {to}.");
 
@@ -196,7 +225,20 @@ public class LoanApplicationsController(AppDbContext db, ICurrentUser user) : Ap
         db.Audit(action, application);
         await db.SaveChangesAsync(ct);
 
-        return LoanApplicationResponse.From(application);
+        return Present(application);
+    }
+
+    // Applicants see the decision and its reason, but not which staff member made it.
+    private LoanApplicationResponse Present(LoanApplication application)
+    {
+        var response = LoanApplicationResponse.From(application);
+        return access.IsStaff ? response : response with { DecidedBy = null };
+    }
+
+    private async Task<ActionResult?> LendingBlocked(CancellationToken ct)
+    {
+        var result = await gate.EvaluateAsync(ct);
+        return result.CanOriginate ? null : ConflictProblem($"New lending is blocked. {result.Summary}");
     }
 
     private ActionResult? CheckProductLimits(LoanProduct product, decimal amount, int termMonths)

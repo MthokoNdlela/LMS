@@ -5,6 +5,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin, startWith } from 'rxjs';
 import { Api } from '../../core/api';
+import { AuthService } from '../../core/auth.service';
 import { apiError } from '../../core/errors';
 import { blankToNull, monthlyPayment } from '../../core/format';
 import { Customer, LoanApplicationRequest, LoanProduct } from '../../core/models';
@@ -17,6 +18,9 @@ import { Customer, LoanApplicationRequest, LoanProduct } from '../../core/models
       <div class="page-header"><h1>{{ id() ? 'Edit application' : 'New application' }}</h1></div>
 
       @if (error()) { <div class="alert error">{{ error() }}</div> }
+      @if (profileMissing()) {
+        <div class="alert info">You need a profile before you can apply. <a routerLink="/customers/new">Create my profile</a></div>
+      }
 
       <form class="card" [formGroup]="form" (ngSubmit)="save()">
         <div class="form-grid">
@@ -67,12 +71,14 @@ import { Customer, LoanApplicationRequest, LoanProduct } from '../../core/models
 export class ApplicationForm implements OnInit {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
 
   readonly id = input<string>();
   readonly customerId = input<string>();
 
   protected readonly customers = signal<Customer[]>([]);
   protected readonly products = signal<LoanProduct[]>([]);
+  protected readonly profileMissing = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 
@@ -104,6 +110,7 @@ export class ApplicationForm implements OnInit {
       next: ({ customers, products }) => {
         this.customers.set(customers);
         this.products.set(products);
+        this.profileMissing.set(!this.auth.isAdmin() && customers.length === 0);
 
         if (id) {
           this.form.controls.customerId.disable();
@@ -118,6 +125,13 @@ export class ApplicationForm implements OnInit {
               }),
             error: (e: unknown) => this.error.set(apiError(e)),
           });
+        } else if (!this.auth.isAdmin()) {
+          // An Applicant always applies as themselves.
+          const own = customers[0];
+          if (own) {
+            this.form.patchValue({ customerId: own.id });
+            this.form.controls.customerId.disable();
+          }
         } else if (this.customerId()) {
           this.form.patchValue({ customerId: +this.customerId()! });
         }

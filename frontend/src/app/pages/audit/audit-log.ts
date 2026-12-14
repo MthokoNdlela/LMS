@@ -5,10 +5,11 @@ import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { catchError, debounceTime, of, startWith, switchMap, tap } from 'rxjs';
 import { Api } from '../../core/api';
 import { apiError } from '../../core/errors';
-import { AuditLog } from '../../core/models';
+import { AuditChainResult, AuditLog } from '../../core/models';
 
 const ENTITY_TYPES = [
-  'Customer', 'CustomerDocument', 'LoanProduct', 'LoanApplication', 'AffordabilityAssessment', 'Loan', 'Payment', 'CollectionActivity',
+  'Customer', 'CustomerDocument', 'LoanProduct', 'LoanApplication', 'AffordabilityAssessment', 'Loan', 'Payment',
+  'CollectionActivity', 'LendingRegistration', 'RegulatoryParameter', 'ComplianceObligation', 'PublicHoliday', 'AppUser',
 ];
 
 @Component({
@@ -16,7 +17,18 @@ const ENTITY_TYPES = [
   imports: [ReactiveFormsModule, DatePipe],
   template: `
     <div class="page">
-      <div class="page-header"><h1>Audit log</h1><span class="sub">Important changes and decisions, newest first.</span></div>
+      <div class="page-header">
+        <h1>Audit log</h1>
+        <span class="sub">Changes, decisions and views of customer files, newest first. Entries are chained by hash so tampering is detected.</span>
+        <span class="spacer"></span>
+        <button class="btn" type="button" [disabled]="verifying()" (click)="verify()">Verify integrity</button>
+      </div>
+
+      @if (chain(); as c) {
+        <div class="alert" [class.success]="c.isValid" [class.error]="!c.isValid">
+          {{ c.message }} Checked {{ c.checked }} entries{{ c.unhashed ? ', ' + c.unhashed + ' older entries have no hash' : '' }}.
+        </div>
+      }
 
       <form class="toolbar" [formGroup]="filter">
         <select formControlName="entityType" aria-label="Entity type">
@@ -40,7 +52,7 @@ const ENTITY_TYPES = [
           <div class="empty">{{ loading() ? 'Loading…' : 'No audit entries match.' }}</div>
         } @else {
           <table class="table">
-            <thead><tr><th>When</th><th>User</th><th>Action</th><th>Entity</th><th>Details</th></tr></thead>
+            <thead><tr><th>When</th><th>User</th><th>Action</th><th>Entity</th><th>Details</th><th>Reason</th></tr></thead>
             <tbody>
               @for (l of logs(); track l.id) {
                 <tr>
@@ -49,6 +61,7 @@ const ENTITY_TYPES = [
                   <td>{{ l.action }}</td>
                   <td class="nowrap">{{ l.entityType }} #{{ l.entityId }}</td>
                   <td class="muted">{{ l.details }}</td>
+                  <td class="muted">{{ l.reason }}</td>
                 </tr>
               }
             </tbody>
@@ -72,6 +85,22 @@ export class AuditLogPage {
   protected readonly logs = signal<AuditLog[]>([]);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
+  protected readonly chain = signal<AuditChainResult | null>(null);
+  protected readonly verifying = signal(false);
+
+  protected verify(): void {
+    this.verifying.set(true);
+    this.api.verifyAuditChain().subscribe({
+      next: (result) => {
+        this.chain.set(result);
+        this.verifying.set(false);
+      },
+      error: (e: unknown) => {
+        this.error.set(apiError(e));
+        this.verifying.set(false);
+      },
+    });
+  }
 
   constructor() {
     this.filter.valueChanges

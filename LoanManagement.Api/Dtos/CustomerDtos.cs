@@ -22,6 +22,11 @@ public record CustomerResponse(
     string NationalIdNumber, string AddressLine1, string? AddressLine2, string City, string PostalCode,
     DateTime CreatedAt, DateTime? UpdatedAt)
 {
+    // Identity numbers are shown in full only to roles that need them (requirement 9.2).
+    public CustomerResponse MaskIdentity() => this with { NationalIdNumber = Mask(NationalIdNumber) };
+
+    private static string Mask(string value) =>
+        value.Length <= 4 ? new string('*', value.Length) : new string('*', value.Length - 4) + value[^4..];
     public static CustomerResponse From(Customer c) =>
         new(c.Id, c.FirstName, c.LastName, c.Email, c.Phone, c.DateOfBirth, c.NationalIdNumber,
             c.AddressLine1, c.AddressLine2, c.City, c.PostalCode, c.CreatedAt, c.UpdatedAt);

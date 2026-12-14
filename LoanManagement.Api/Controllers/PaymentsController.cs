@@ -2,34 +2,44 @@ using LoanManagement.Api.Data;
 using LoanManagement.Api.Dtos;
 using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace LoanManagement.Api.Controllers;
 
 // Payments are append-only: they are allocated to the schedule when received and are never edited or deleted.
+// Only Admins record them; an Applicant can view the payments on their own loans.
 [Route("api/[controller]")]
-public class PaymentsController(AppDbContext db, ICurrentUser user) : ApiControllerBase
+public class PaymentsController(AppDbContext db, ICurrentUser user, IAccess access) : ApiControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IEnumerable<PaymentResponse>>> GetAll([FromQuery] int? loanId, CancellationToken ct)
     {
         var query = db.Payments.AsNoTracking();
+        if (!access.IsStaff)
+        {
+            var ownId = await access.CustomerIdAsync(ct);
+            query = query.Where(p => p.Loan.CustomerId == ownId);
+        }
         if (loanId is not null) query = query.Where(p => p.LoanId == loanId);
 
         var payments = await query.OrderByDescending(p => p.PaymentDate).ThenByDescending(p => p.Id).ToListAsync(ct);
-        return Ok(payments.Select(p => PaymentResponse.From(p)));
+        return Ok(payments.Select(p => Present(p)));
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<PaymentResponse>> Get(int id, CancellationToken ct)
     {
         var payment = await db.Payments.AsNoTracking()
+            .Include(p => p.Loan)
             .Include(p => p.Allocations).ThenInclude(a => a.RepaymentSchedule)
             .FirstOrDefaultAsync(p => p.Id == id, ct);
-        return payment is null ? NotFound() : PaymentResponse.From(payment, includeAllocations: true);
+        if (payment is null || !await access.CanAccessCustomerAsync(payment.Loan.CustomerId, ct)) return NotFound();
+        return Present(payment, includeAllocations: true);
     }
 
+    [Authorize(Roles = Roles.FinanceTeam)]
     [HttpPost]
     public async Task<ActionResult<PaymentResponse>> Create(PaymentRequest request, CancellationToken ct)
     {
@@ -86,5 +96,12 @@ public class PaymentsController(AppDbContext db, ICurrentUser user) : ApiControl
         }
 
         return CreatedAtAction(nameof(Get), new { id = payment.Id }, PaymentResponse.From(payment, includeAllocations: true));
+    }
+
+    // Applicants see their payments but not which staff member captured them.
+    private PaymentResponse Present(Payment payment, bool includeAllocations = false)
+    {
+        var response = PaymentResponse.From(payment, includeAllocations);
+        return access.IsStaff ? response : response with { ReceivedBy = null };
     }
 }

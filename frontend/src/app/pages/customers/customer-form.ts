@@ -2,6 +2,7 @@ import { Component, OnInit, inject, input, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api';
+import { AuthService } from '../../core/auth.service';
 import { apiError } from '../../core/errors';
 import { blankToNull } from '../../core/format';
 import { CustomerRequest } from '../../core/models';
@@ -34,7 +35,7 @@ import { CustomerRequest } from '../../core/models';
         </div>
         <div class="actions">
           <button class="btn primary" type="submit" [disabled]="busy()">Save</button>
-          <a class="btn" [routerLink]="id() ? ['/customers', id()] : ['/customers']">Cancel</a>
+          <a class="btn" [routerLink]="id() ? ['/customers', id()] : auth.isAdmin() ? ['/customers'] : ['/home']">Cancel</a>
         </div>
       </form>
     </div>
@@ -43,6 +44,7 @@ import { CustomerRequest } from '../../core/models';
 export class CustomerForm implements OnInit {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
+  protected readonly auth = inject(AuthService);
 
   readonly id = input<string>();
 
