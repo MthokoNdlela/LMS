@@ -18,6 +18,9 @@ export const routes: Routes = [
       { path: 'compliance/registration', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/registration').then((m) => m.RegistrationPage) },
       { path: 'compliance/parameters', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/parameters').then((m) => m.ParametersPage) },
       { path: 'compliance/calendar', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/calendar').then((m) => m.CalendarPage) },
+      { path: 'compliance/templates', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/templates').then((m) => m.TemplatesPage) },
+      { path: 'compliance/models', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/models').then((m) => m.ModelsPage) },
+      { path: 'reasons', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/reasons').then((m) => m.ReasonsPage) },
       { path: 'admin/users', canActivate: [roleGuard('Administrator')], loadComponent: () => import('./pages/admin/users').then((m) => m.UsersPage) },
       // Applicants land here.
       { path: 'home', loadComponent: () => import('./pages/dashboard/applicant-home').then((m) => m.ApplicantHome) },

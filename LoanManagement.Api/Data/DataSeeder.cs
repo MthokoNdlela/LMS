@@ -1,5 +1,6 @@
 using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
+using LoanManagement.Api.Services.Nca;
 using Microsoft.EntityFrameworkCore;
 using static LoanManagement.Api.Services.ParameterKeys;
 
@@ -31,6 +32,9 @@ public static class DataSeeder
 
         if (!await db.ComplianceObligations.AnyAsync())
             db.ComplianceObligations.AddRange(Obligations(DateOnly.FromDateTime(DateTime.UtcNow)));
+
+        if (!await db.DocumentTemplates.AnyAsync()) db.DocumentTemplates.AddRange(Templates());
+        if (!await db.ScoringModels.AnyAsync()) db.ScoringModels.Add(BaselineModel());
 
         await db.SaveChangesAsync();
         if (added > 0) logger.LogInformation("Seeded {Count} regulatory parameters.", added);
@@ -126,6 +130,10 @@ public static class DataSeeder
         yield return P(CreditLifeBasis, "Credit life, deferred amount basis (AtInception or FromTimeToTime)", "Insurance", text, "AtInception", null, "Credit Life Insurance Regulations 2017", confirm, false);
         yield return P("documents.templates_approved", "Document templates approved by the compliance officer against the gazetted forms", "Documents", flag, "false", null, "Forms 20, 20.2 and 26; requirements 5.1 to 5.3", confirm);
         yield return P("documents.offered_languages", "Official languages offered (at least two are required)", "Documents", text, "en", null, "Section 63; requirement 5.2", confirm);
+        yield return P(ReplacementKindsCaught, "Replacement situations that carry no initiation fee", "Replacement", text, "TopUp,Increase,Refinance,Consolidation", null, "Regulation 43(2); section 101(2); open point, Appendix E", confirm);
+        yield return P(ReplacementNoInitiationFee, "No initiation fee on a replacement agreement", "Replacement", flag, "true", null, "Regulation 43(2); section 101(2)", confirm);
+        yield return P(TemplateReviewDays, "Template legal review interval", "Documents", num, "365", "days", "Company policy; requirement 5.3", confirm, false);
+        yield return P(ReasonsLetterDays, "Time allowed to answer a request for reasons", "Policy", num, null, "business days", "Section 62; company policy", toSet, false);
         yield return P("signing.provider_confirmed", "Advanced electronic signature provider confirmed as qualifying under the ECT Act", "Documents", flag, "false", null, "ECT Act 25 of 2002; section 2(3)", confirm);
 
         // Company policy: nothing is assumed, so production lending stays blocked until each one is set.
@@ -136,6 +144,29 @@ public static class DataSeeder
         yield return P("policy.rights_flag_period_days", "Rights flag period", "Policy", num, null, "days", "Company policy", toSet);
         yield return P("policy.prelisting_hold_days", "Pre-listing hold period", "Policy", num, null, "days", "Company policy", toSet);
     }
+
+    // Draft templates: the compliance officer must approve them against the gazetted forms before production use.
+    public static IEnumerable<DocumentTemplate> Templates() =>
+        new[] { TemplateType.Quotation, TemplateType.Agreement, TemplateType.ReasonLetter }.Select(type => new DocumentTemplate
+        {
+            Type = type, Language = "en", Version = 1,
+            Name = type switch { TemplateType.Quotation => "Form 20 quotation", TemplateType.Agreement => "Form 20.2 agreement", _ => "Reasons letter" },
+            Body = DefaultTemplates.For(type), Status = TemplateStatus.Draft, CreatedBy = Seed,
+            ClauseScanJson = EvidenceJson.Write(ProhibitedClauses.Scan(DefaultTemplates.For(type)))
+        });
+
+    // The starting scorecard: an approved champion so the decision always records a model version.
+    public static ScoringModel BaselineModel() => new()
+    {
+        Name = "Baseline scorecard", Version = 1, Status = ModelStatus.Approved, Role = ModelRole.Champion,
+        BaseScore = 0m, CutOff = 400m, Author = Seed, Approver = Seed, ApprovedAt = DateTime.UtcNow, EffectiveFrom = Baseline,
+        VariablesJson = EvidenceJson.Write(new List<ModelVariable>
+        {
+            new(ScoreFeatures.BureauScore, 0.6m), new(ScoreFeatures.DiscretionaryRatio, 2m),
+            new(ScoreFeatures.LatePayments, -40m), new(ScoreFeatures.MaxDaysInArrears, -2m)
+        }),
+        Notes = "Starting model using only affordability, bureau and repayment history. Review before production."
+    };
 
     public static IEnumerable<ComplianceObligation> Obligations(DateOnly today)
     {

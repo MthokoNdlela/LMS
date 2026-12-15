@@ -9,7 +9,7 @@ import { apiError } from '../../core/errors';
 import { blankToNull, today } from '../../core/format';
 import {
   Customer, CustomerDocument, DEBT_REVIEW_SOURCES, DEBT_REVIEW_STATUSES, DOCUMENT_TYPES, DebtReviewSource, DebtReviewStatus,
-  IdentityVerification, Loan, LoanApplication,
+  DeliveryRecord, IdentityVerification, Loan, LoanApplication, NoticeAddress,
 } from '../../core/models';
 import { Badge } from '../../shared/badge';
 import { HumanizePipe } from '../../shared/humanize.pipe';
@@ -84,6 +84,41 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
                 <div class="actions"><button class="btn primary" type="submit">Record verification</button></div>
               </form>
             }
+          </div>
+
+          <div class="card">
+            <h2>Documents sent and address for notices</h2>
+            <p class="muted">
+              Legal notices go to the address in the agreement, or the latest address the consumer gave in writing or by email.
+              @if (addresses()[0]; as a) { <br />Current address for notices: <strong>{{ a.address }}</strong> ({{ a.source | humanize }}, {{ a.recordedAt | date: 'mediumDate' }}). }
+            </p>
+            @if (deliveries().length === 0) {
+              <div class="empty">Nothing has been sent yet.</div>
+            } @else {
+              <table class="table">
+                <thead><tr><th>When</th><th>Document</th><th>Channel</th><th>Proof of delivery</th></tr></thead>
+                <tbody>
+                  @for (d of deliveries(); track d.id) {
+                    <tr>
+                      <td class="nowrap">{{ d.sentAt | date: 'medium' }}</td>
+                      <td>{{ d.documentType | humanize }}{{ d.isReplacementCopy ? ' (replacement copy)' : '' }}</td>
+                      <td>{{ d.channel | humanize }}</td>
+                      <td class="muted">{{ d.proof }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+            <form [formGroup]="addressForm" (ngSubmit)="addAddress(c.id)" class="mt">
+              <div class="form-grid">
+                <div class="field wide"><label for="addr">New address for notices</label><input id="addr" formControlName="address" /></div>
+                <div class="field">
+                  <label for="asrc">How the consumer told us</label>
+                  <select id="asrc" formControlName="source"><option value="WrittenRequest">In writing</option><option value="Email">By email</option></select>
+                </div>
+              </div>
+              <div class="actions"><button class="btn" type="submit">Record the new address</button></div>
+            </form>
           </div>
 
           <div class="card">
@@ -245,6 +280,8 @@ export class CustomerDetail implements OnInit {
   protected readonly applications = signal<LoanApplication[]>([]);
   protected readonly loans = signal<Loan[]>([]);
   protected readonly verifications = signal<IdentityVerification[]>([]);
+  protected readonly deliveries = signal<DeliveryRecord[]>([]);
+  protected readonly addresses = signal<NoticeAddress[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly rejectingId = signal<number | null>(null);
 
@@ -260,6 +297,10 @@ export class CustomerDetail implements OnInit {
     method: ['', Validators.required],
     result: ['Passed' as 'Passed' | 'Failed'],
     notes: [''],
+  });
+  protected readonly addressForm = this.fb.group({
+    address: ['', Validators.required],
+    source: ['WrittenRequest' as 'WrittenRequest' | 'Email'],
   });
   protected readonly reviewForm = this.fb.group({
     status: ['UnderReview' as DebtReviewStatus],
@@ -284,6 +325,8 @@ export class CustomerDetail implements OnInit {
       applications: this.api.applications({ customerId: id }),
       loans: this.api.loans({ customerId: id }),
       verifications: this.auth.isAdmin() ? this.api.identityVerifications(id) : of([] as IdentityVerification[]),
+      deliveries: this.api.deliveries(id),
+      addresses: this.api.noticeAddresses(id),
     }).subscribe({
       next: (data) => {
         this.customer.set(data.customer);
@@ -291,6 +334,20 @@ export class CustomerDetail implements OnInit {
         this.applications.set(data.applications);
         this.loans.set(data.loans);
         this.verifications.set(data.verifications);
+        this.deliveries.set(data.deliveries);
+        this.addresses.set(data.addresses);
+      },
+      error: (e: unknown) => this.error.set(apiError(e)),
+    });
+  }
+
+  protected addAddress(customerId: number): void {
+    if (this.addressForm.invalid) return;
+    const v = this.addressForm.getRawValue();
+    this.api.addNoticeAddress(customerId, v.address.trim(), v.source).subscribe({
+      next: () => {
+        this.addressForm.reset({ address: '', source: v.source });
+        this.api.noticeAddresses(customerId).subscribe((a) => this.addresses.set(a));
       },
       error: (e: unknown) => this.error.set(apiError(e)),
     });

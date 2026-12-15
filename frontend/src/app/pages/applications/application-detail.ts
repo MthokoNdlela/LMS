@@ -8,7 +8,7 @@ import { AuthService } from '../../core/auth.service';
 import { apiError } from '../../core/errors';
 import { blankToNull, today } from '../../core/format';
 import {
-  Agreement, Assessment, CustomerDocument, Decision, InsuranceCover, LoanApplication, LoanProduct, Quotation,
+  Agreement, Assessment, CustomerDocument, Decision, InsuranceCover, LoanApplication, LoanProduct, Quotation, ReasonRequest,
   REQUIRED_DOCUMENT_TYPES, Understanding,
 } from '../../core/models';
 import { Badge } from '../../shared/badge';
@@ -46,7 +46,22 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
         @if (a.status === 'Declined') {
           <div class="alert error">
             We are unable to offer you this loan. {{ a.decisionReason }}
-            You may ask us in writing for the main reason.
+          </div>
+          <div class="card">
+            <h2>Why was it declined?</h2>
+            @if (reasons().length === 0) {
+              <p class="muted">You may ask us for the main reason in writing.</p>
+              <div class="actions"><button class="btn" type="button" [disabled]="busy()" (click)="askReasons(a.id)">Ask for the reason in writing</button></div>
+            } @else {
+              @for (r of reasons(); track r.id) {
+                <p>
+                  Requested {{ r.requestedAt | date: 'mediumDate' }}; we will answer by {{ r.dueOn }}.
+                  <app-badge [value]="r.status" />
+                </p>
+                @if (r.letterText) { <pre class="document">{{ r.letterText }}</pre> }
+                @else if (auth.isAdmin()) { <p class="muted">Make and send the letter from <a routerLink="/reasons">Requests for reasons</a>.</p> }
+              }
+            }
           </div>
         }
         @if (a.incomeInconsistent && auth.isAdmin()) {
@@ -202,11 +217,15 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
                 during this time.
               </div>
               <dl class="details">
-                <dt>Amount you receive</dt><dd>R{{ q.principal | number: '1.2-2' }}</dd>
+                <dt>Amount of the new loan</dt><dd>R{{ q.principal | number: '1.2-2' }}</dd>
+                @if (q.replacedLoanId) {
+                  <dt>Pays off your earlier loan</dt><dd>R{{ q.settlementValue | number: '1.2-2' }}</dd>
+                  <dt>Money you receive</dt><dd><strong>R{{ q.netProceeds | number: '1.2-2' }}</strong></dd>
+                }
                 <dt>Monthly payments</dt><dd>{{ q.termMonths }}</dd>
                 <dt>Interest rate</dt><dd>{{ q.monthlyRatePercent | number: '1.0-2' }}% a month</dd>
                 <dt>Interest</dt><dd>R{{ q.totalInterest | number: '1.2-2' }}</dd>
-                <dt>Initiation fee</dt><dd>R{{ q.initiationFee | number: '1.2-2' }}</dd>
+                <dt>Initiation fee</dt><dd>R{{ q.initiationFee | number: '1.2-2' }}{{ q.replacedLoanId ? ' (none on a replacement loan)' : '' }}</dd>
                 <dt>Service fee</dt><dd>R{{ q.serviceFeePerMonth | number: '1.2-2' }} a month</dd>
                 @if (q.insurance !== 'None') { <dt>Credit life insurance</dt><dd>R{{ q.insurancePremiumPerMonth | number: '1.2-2' }} a month</dd> }
                 @if (q.vatOnFees > 0) { <dt>VAT on fees</dt><dd>R{{ q.vatOnFees | number: '1.2-2' }}</dd> }
@@ -228,6 +247,7 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
                 </table>
               </div>
               <details class="mt"><summary>Read the full quotation</summary><pre class="document">{{ q.documentText }}</pre></details>
+              <p class="muted">Sent to you: {{ q.deliveryProof }}</p>
             } @else {
               @if (insuranceOffered()) {
                 <div class="field">
@@ -301,6 +321,13 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
             </div>
           }
         }
+        @if (a.loanId && agreement()?.status === 'Signed') {
+          <div class="card">
+            <h2>Your agreement</h2>
+            <p>Agreement {{ agreement()!.agreementNumber }} was signed {{ agreement()!.signedAt | date: 'medium' }}. You can ask for one free replacement copy in the first year.</p>
+            <div class="actions"><button class="btn" type="button" [disabled]="busy()" (click)="copyAgreement(a.id)">Send me a copy</button></div>
+          </div>
+        }
       } @else if (error()) {
         <div class="alert error">{{ error() }}</div>
       } @else {
@@ -324,6 +351,7 @@ export class ApplicationDetail implements OnInit {
   protected readonly quotations = signal<Quotation[]>([]);
   protected readonly understanding = signal<Understanding | null>(null);
   protected readonly agreement = signal<Agreement | null>(null);
+  protected readonly reasons = signal<ReasonRequest[]>([]);
   protected readonly answers = signal<number[]>([]);
   protected readonly insurance = signal<InsuranceCover>('None');
   protected readonly busy = signal(false);
@@ -464,6 +492,14 @@ export class ApplicationDetail implements OnInit {
     this.run(this.api.answerUnderstanding(id, u.questions.map((_, i) => answers[i])), 'Your answers were recorded.');
   }
 
+  protected askReasons(id: number): void {
+    this.run(this.api.requestReasons(id, null), 'Your request was received. We will send you the reason in writing.');
+  }
+
+  protected copyAgreement(id: number): void {
+    this.run(this.api.agreementCopy(id), 'A copy of your agreement was sent to you.');
+  }
+
   protected createAgreement(id: number): void {
     this.run(this.api.createAgreement(id), 'Your agreement is ready to read and sign.');
   }
@@ -511,6 +547,7 @@ export class ApplicationDetail implements OnInit {
             quotations: this.api.quotations(id).pipe(catchError(() => of([] as Quotation[]))),
             agreement: this.api.agreement(id).pipe(catchError(() => of(null))),
             understanding: this.api.understandingStatus(id).pipe(catchError(() => of(null))),
+            reasons: this.api.reasonsFor(id).pipe(catchError(() => of([] as ReasonRequest[]))),
             // Assessments and decisions hold income and credit bureau details, so only staff can read them.
             assessments: this.auth.isAdmin() ? this.api.assessments(id) : of([] as Assessment[]),
             decisions: this.auth.isAdmin() ? this.api.decisions(id) : of([] as Decision[]),
@@ -527,6 +564,7 @@ export class ApplicationDetail implements OnInit {
           this.assessments.set(data.assessments);
           this.decisions.set(data.decisions);
           this.understanding.set(data.understanding);
+          this.reasons.set(data.reasons);
         },
         error: (e: unknown) => this.error.set(apiError(e)),
       });

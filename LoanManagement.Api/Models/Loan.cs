@@ -32,6 +32,9 @@ public class Loan
     public int? QuotationId { get; set; }
     public int? AgreementId { get; set; }
 
+    // The loan this one replaced (top up, refinance), if any. The old loan is closed when this one is created.
+    public int? ReplacesLoanId { get; set; }
+
     // True while the registration gate is in sandbox mode: the loan is a test record and no money moved.
     public bool IsTest { get; set; }
 

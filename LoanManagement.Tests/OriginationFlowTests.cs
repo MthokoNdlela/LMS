@@ -29,6 +29,7 @@ public class OriginationHarness
     public AppDbContext Db { get; }
     public Origination Origination { get; }
     public Contracting Contracting { get; }
+    public Delivery Delivery { get; }
     public Customer Customer { get; }
     public LoanProduct Product { get; }
     public LoanApplication Application { get; }
@@ -46,6 +47,8 @@ public class OriginationHarness
             Db.RegulatoryParameters.Add(p);
         }
         Db.LendingRegistrations.Add(new LendingRegistration { SandboxMode = sandbox, Status = RegistrationStatus.Registered, RegistrationNumber = "NCRCP9999" });
+        Db.DocumentTemplates.AddRange(DataSeeder.Templates());
+        Db.ScoringModels.Add(DataSeeder.BaselineModel());
 
         Product = new LoanProduct
         {
@@ -81,10 +84,11 @@ public class OriginationHarness
         var gate = new LendingGate(Db, parameters);
         var bureau = new FakeBureau(bureauScore);
         Origination = new Origination(Db, parameters, gate, bureau, user);
+        Delivery = new Delivery(Db, new MockMessageSender(), user);
         Contracting = new Contracting(
             Db, Origination, gate, parameters, new BusinessDays(Db), user,
             Options.Create(new CompanyOptions { Name = "Test Lender (Pty) Ltd", RegisteredAddress = "10 Church Street, Durban" }),
-            new FakeNumbers(), new MockESignatureProvider());
+            new FakeNumbers(), new MockESignatureProvider(), new Templates(Db), Delivery);
     }
 
     private CustomerDocument Doc(DocumentType type) => new()

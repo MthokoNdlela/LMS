@@ -8,7 +8,9 @@ import { Api } from '../../core/api';
 import { AuthService } from '../../core/auth.service';
 import { apiError } from '../../core/errors';
 import { blankToNull, humanize, monthlyPayment, round2 } from '../../core/format';
-import { Customer, INCOME_TYPES, IncomeType, LoanApplication, LoanApplicationRequest, LoanProduct } from '../../core/models';
+import {
+  Customer, INCOME_TYPES, IncomeType, LoanApplication, LoanApplicationRequest, LoanProduct, REPLACEMENT_KINDS, ReplacementKind, Settlement,
+} from '../../core/models';
 
 type YesNo = '' | 'yes' | 'no';
 
@@ -28,6 +30,18 @@ const fromYesNo = (value: YesNo): boolean | null => (value === '' ? null : value
       }
 
       <form [formGroup]="form" (ngSubmit)="save()">
+        @if (settlement(); as s) {
+          <div class="alert info">
+            This application replaces loan {{ s.loanNumber }}. It pays off about <strong>R{{ s.value | number: '1.2-2' }}</strong> still owed, and the new loan is
+            assessed again from the start. No initiation fee is charged on a replacement loan. The new amount must be more than what is owed.
+            <div class="field mt">
+              <label for="kind">What are you doing?</label>
+              <select id="kind" formControlName="replacementKind">
+                @for (k of kinds; track k) { <option [value]="k">{{ label(k) }}</option> }
+              </select>
+            </div>
+          </div>
+        }
         <div class="card">
           <h2>The loan</h2>
           <div class="form-grid">
@@ -143,6 +157,10 @@ export class ApplicationForm implements OnInit {
 
   readonly id = input<string>();
   readonly customerId = input<string>();
+  readonly replacesLoanId = input<string>();
+
+  protected readonly kinds = REPLACEMENT_KINDS;
+  protected readonly settlement = signal<Settlement | null>(null);
 
   protected readonly incomeTypes = INCOME_TYPES;
   protected readonly customers = signal<Customer[]>([]);
@@ -170,6 +188,7 @@ export class ApplicationForm implements OnInit {
     declaredCourtOrder: ['' as YesNo],
     declaredDebtReview: ['' as YesNo],
     truthConfirmed: [false],
+    replacementKind: ['TopUp' as ReplacementKind],
   });
 
   protected readonly values = toSignal(this.form.valueChanges.pipe(startWith(this.form.getRawValue())), {
@@ -209,7 +228,10 @@ export class ApplicationForm implements OnInit {
         if (id) {
           this.form.controls.customerId.disable();
           this.api.application(+id).subscribe({
-            next: (a) => this.patch(a),
+            next: (a) => {
+              this.patch(a);
+              this.loadReplacement(a);
+            },
             error: (e: unknown) => this.error.set(apiError(e)),
           });
         } else if (!this.auth.isAdmin()) {
@@ -222,9 +244,24 @@ export class ApplicationForm implements OnInit {
         } else if (this.customerId()) {
           this.form.patchValue({ customerId: +this.customerId()! });
         }
+        this.loadReplacement();
       },
       error: (e: unknown) => this.error.set(apiError(e)),
     });
+  }
+
+  // A top up or refinance: the loan being replaced is shown with what it costs to settle.
+  private loadReplacement(app?: LoanApplication): void {
+    const loanId = app?.replacesLoanId ?? (this.replacesLoanId() ? +this.replacesLoanId()! : null);
+    if (!loanId) return;
+    this.api.settlement(loanId).subscribe({
+      next: (s) => {
+        this.settlement.set(s);
+        if (!this.form.value.requestedAmount) this.form.patchValue({ requestedAmount: Math.ceil(s.value + 500) });
+      },
+      error: (e: unknown) => this.error.set(apiError(e)),
+    });
+    if (app?.replacementKind) this.form.patchValue({ replacementKind: app.replacementKind });
   }
 
   private patch(a: LoanApplication): void {
@@ -286,6 +323,8 @@ export class ApplicationForm implements OnInit {
       declaredCourtOrder: fromYesNo(v.declaredCourtOrder),
       declaredDebtReview: fromYesNo(v.declaredDebtReview),
       truthConfirmed: v.truthConfirmed,
+      replacesLoanId: this.settlement()?.loanId ?? null,
+      replacementKind: this.settlement() ? v.replacementKind : null,
     };
     const id = this.id();
 

@@ -19,10 +19,13 @@ import { humanize } from '../core/format';
             <a routerLink="/customers" routerLinkActive="active">Customers</a>
             <a routerLink="/applications" routerLinkActive="active">Applications</a>
             <a routerLink="/loans" routerLinkActive="active">Loans</a>
+            <a routerLink="/reasons" routerLinkActive="active">Requests for reasons</a>
             <a routerLink="/products" routerLinkActive="active">Loan products</a>
             <div class="nav-heading">Compliance</div>
             <a routerLink="/compliance/registration" routerLinkActive="active">Registration</a>
             <a routerLink="/compliance/parameters" routerLinkActive="active">Legal parameters</a>
+            <a routerLink="/compliance/templates" routerLinkActive="active">Document templates</a>
+            <a routerLink="/compliance/models" routerLinkActive="active">Scoring models</a>
             <a routerLink="/compliance/calendar" routerLinkActive="active">Calendar &amp; business days</a>
             @if (auth.canViewAudit()) {
               <a routerLink="/audit" routerLinkActive="active">Audit log</a>

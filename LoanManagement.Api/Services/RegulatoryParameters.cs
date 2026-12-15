@@ -48,6 +48,10 @@ public static class ParameterKeys
     public const string AffordabilityIncomeAveragingPeriods = "affordability.income_averaging_min_periods";
     public const string MinimumExpensesTable = "affordability.min_expenses_table";
     public const string LiveBureauRequired = "lending.live_bureau_required_before_production";
+    public const string ReplacementKindsCaught = "replacement.kinds_caught";
+    public const string ReplacementNoInitiationFee = "replacement.no_initiation_fee";
+    public const string TemplateReviewDays = "templates.review_interval_days";
+    public const string ReasonsLetterDays = "policy.reasons_letter_business_days";
     public const string StressMarginPercent = "affordability.stress_margin_percent";
     public const string IncomeTolerancePercent = "affordability.income_tolerance_percent";
     public const string PolicyAutoApprovalMax = "policy.auto_approval_max_amount";

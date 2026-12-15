@@ -3,12 +3,14 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_URL } from './config';
 import {
-  Agreement, ApplicationStatus, AssessRequest, Assessment, AuditChainResult, AuditLog, BusinessDayAdd, BusinessDayCount,
-  CollectionActivity, CollectionActivityRequest, Customer, CustomerDocument, CustomerRequest, DebtReviewSource,
-  DebtReviewStatus, Decision, DecisionRequest, DocumentRequest, Holiday, IdentityVerification, InsuranceCover, LendingStatus,
-  Loan, LoanApplication, LoanApplicationRequest, LoanProduct, LoanProductRequest, LoanStatus, Obligation, ObligationRequest,
-  ParameterOverview, ParameterProposal, Payment, PaymentRequest, PromiseStatus, Quotation, Registration, RegistrationUpdate,
-  RegulatoryParameter, Role, ScheduleRow, SignAgreementRequest, StaffUser, Understanding,
+  Agreement, AddressSource, ApplicationStatus, AssessRequest, Assessment, AuditChainResult, AuditLog, BusinessDayAdd, BusinessDayCount,
+  ClauseHit, CollectionActivity, CollectionActivityRequest, Customer, CustomerDocument, CustomerRequest, DebtReviewSource,
+  DebtReviewStatus, Decision, DecisionRequest, DeliveryChannel, DeliveryRecord, DocumentRequest, DocumentTemplate, Feature, Holiday,
+  IdentityVerification, InsuranceCover, LendingStatus, Loan, LoanApplication, LoanApplicationRequest, LoanProduct,
+  LoanProductRequest, LoanStatus, ModelCheck, ModelRequest, ModelRole, Monitoring, NoticeAddress, Obligation, ObligationRequest,
+  ParameterOverview, ParameterProposal, Payment, PaymentRequest, ProhibitedInfo, PromiseStatus, Quotation, ReasonReport,
+  ReasonRequest, Registration, RegistrationUpdate, RegulatoryParameter, Role, ScheduleRow, ScoringModel, Settlement,
+  SignAgreementRequest, StaffUser, TemplateFieldsResponse, TemplateType, Understanding,
 } from './models';
 
 type Query = Record<string, string | number | boolean | null | undefined>;
@@ -252,6 +254,86 @@ export class Api {
   }
   countBusinessDays(from: string, to: string): Observable<BusinessDayCount> {
     return this.http.get<BusinessDayCount>(this.url('business-days/count'), { params: this.params({ from, to }) });
+  }
+
+  // Governance, templates, reasons and delivery
+  features(): Observable<Feature[]> {
+    return this.http.get<Feature[]>(this.url('governance/features'));
+  }
+  prohibited(): Observable<ProhibitedInfo> {
+    return this.http.get<ProhibitedInfo>(this.url('governance/prohibited'));
+  }
+  checkModel(body: ModelRequest): Observable<ModelCheck> {
+    return this.http.post<ModelCheck>(this.url('governance/models/check'), body);
+  }
+  models(): Observable<ScoringModel[]> {
+    return this.http.get<ScoringModel[]>(this.url('governance/models'));
+  }
+  createModel(body: ModelRequest): Observable<ScoringModel> {
+    return this.http.post<ScoringModel>(this.url('governance/models'), body);
+  }
+  approveModel(id: number, role: ModelRole, note: string | null): Observable<ScoringModel> {
+    return this.http.post<ScoringModel>(this.url(`governance/models/${id}/approve`), { role, note });
+  }
+  retireModel(id: number): Observable<ScoringModel> {
+    return this.http.post<ScoringModel>(this.url(`governance/models/${id}/retire`), {});
+  }
+  monitoring(): Observable<Monitoring> {
+    return this.http.get<Monitoring>(this.url('governance/monitoring'));
+  }
+
+  templateFields(): Observable<TemplateFieldsResponse> {
+    return this.http.get<TemplateFieldsResponse>(this.url('templates/fields'));
+  }
+  templates(): Observable<DocumentTemplate[]> {
+    return this.http.get<DocumentTemplate[]>(this.url('templates'));
+  }
+  createTemplate(body: { type: TemplateType; language: string; name: string; body: string }): Observable<DocumentTemplate> {
+    return this.http.post<DocumentTemplate>(this.url('templates'), body);
+  }
+  approveTemplate(id: number, plainLanguage: boolean[], effectiveFrom: string, note: string | null): Observable<DocumentTemplate> {
+    return this.http.post<DocumentTemplate>(this.url(`templates/${id}/approve`), { plainLanguage, effectiveFrom, note });
+  }
+  retireTemplate(id: number): Observable<DocumentTemplate> {
+    return this.http.post<DocumentTemplate>(this.url(`templates/${id}/retire`), {});
+  }
+  screenText(text: string): Observable<ClauseHit[]> {
+    return this.http.post<ClauseHit[]>(this.url('templates/screen'), { text });
+  }
+
+  requestReasons(applicationId: number, via: string | null): Observable<ReasonRequest> {
+    return this.http.post<ReasonRequest>(this.url(`loan-applications/${applicationId}/reason-requests`), { via });
+  }
+  reasonsFor(applicationId: number): Observable<ReasonRequest[]> {
+    return this.http.get<ReasonRequest[]>(this.url(`loan-applications/${applicationId}/reason-requests`));
+  }
+  reasonQueue(): Observable<ReasonRequest[]> {
+    return this.http.get<ReasonRequest[]>(this.url('reason-requests'));
+  }
+  reasonReport(): Observable<ReasonReport> {
+    return this.http.get<ReasonReport>(this.url('reason-requests/report'));
+  }
+  generateReasonLetter(id: number): Observable<ReasonRequest> {
+    return this.http.post<ReasonRequest>(this.url(`reason-requests/${id}/letter`), {});
+  }
+  deliverReasonLetter(id: number, proof: string | null, channel: DeliveryChannel | null): Observable<ReasonRequest> {
+    return this.http.post<ReasonRequest>(this.url(`reason-requests/${id}/deliver`), { proof, channel });
+  }
+
+  deliveries(customerId: number): Observable<DeliveryRecord[]> {
+    return this.http.get<DeliveryRecord[]>(this.url(`customers/${customerId}/deliveries`));
+  }
+  noticeAddresses(customerId: number): Observable<NoticeAddress[]> {
+    return this.http.get<NoticeAddress[]>(this.url(`customers/${customerId}/notice-addresses`));
+  }
+  addNoticeAddress(customerId: number, address: string, source: AddressSource): Observable<NoticeAddress> {
+    return this.http.post<NoticeAddress>(this.url(`customers/${customerId}/notice-addresses`), { address, source });
+  }
+  agreementCopy(applicationId: number): Observable<DeliveryRecord> {
+    return this.http.post<DeliveryRecord>(this.url(`loan-applications/${applicationId}/agreement/copy`), {});
+  }
+  settlement(loanId: number): Observable<Settlement> {
+    return this.http.get<Settlement>(this.url(`loans/${loanId}/settlement`));
   }
 
   // Staff users and roles

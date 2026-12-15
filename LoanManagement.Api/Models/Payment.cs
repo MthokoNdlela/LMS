@@ -5,7 +5,8 @@ public enum PaymentMethod
     Eft,
     DebitOrder,
     Card,
-    Cash
+    Cash,
+    Refinance
 }
 
 // Payments are immutable once recorded. The totals below are the sum of the PaymentAllocation rows.

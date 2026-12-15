@@ -56,7 +56,10 @@ public record DecisionInput(
     bool BureauAdverseListing,
     decimal? AutoApprovalMaxAmount,
     int ConcurrentLoans,
-    int? MaxConcurrentLoans);
+    int? MaxConcurrentLoans,
+    // The champion scorecard's result. Both stay null until an approved champion model exists.
+    decimal? ModelScore = null,
+    decimal? ModelCutOff = null);
 
 public record RuleOutcome(string Rule, int Stage, RuleResult Result, string ReasonCode, string Message, bool HardStop);
 
@@ -130,6 +133,11 @@ public static class DecisionEngine
             _ => (RuleResult.Pass, Ok, "")
         };
         Add("Credit score", 3, bureauRule.Item1, bureauRule.Item2, bureauRule.Item3);
+
+        // The scorecard only adds a rule once an approved champion model exists. It can refer an application, never approve one.
+        if (i.ModelScore is { } modelScore && i.ModelCutOff is { } cutOff)
+            Add("Scorecard", 3, modelScore >= cutOff ? RuleResult.Pass : RuleResult.Refer, "SCORE_MODEL_BELOW_CUTOFF",
+                $"The scorecard result of {modelScore:0.##} is below the cut-off of {cutOff:0.##}.");
 
         var autoLimit = i.AutoApprovalMaxAmount ?? 0m;
         Add("Auto approval limit", 3, i.Principal <= autoLimit ? RuleResult.Pass : RuleResult.Refer, "ABOVE_AUTO_APPROVAL_LIMIT",

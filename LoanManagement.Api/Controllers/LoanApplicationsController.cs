@@ -68,6 +68,7 @@ public class LoanApplicationsController(
         if (product is null) return Invalid(nameof(request.LoanProductId), "Loan product does not exist.");
         if (!product.IsActive) return Invalid(nameof(request.LoanProductId), "Loan product is not active.");
         if (CheckProductLimits(product, request.RequestedAmount, request.TermMonths) is { } invalid) return invalid;
+        if (await CheckReplacement(request, customer.Id, null, ct) is { } badReplacement) return badReplacement;
 
         var application = new LoanApplication
         {
@@ -98,6 +99,7 @@ public class LoanApplicationsController(
         if (product is null) return Invalid(nameof(request.LoanProductId), "Loan product does not exist.");
         if (!product.IsActive) return Invalid(nameof(request.LoanProductId), "Loan product is not active.");
         if (CheckProductLimits(product, request.RequestedAmount, request.TermMonths) is { } invalid) return invalid;
+        if (await CheckReplacement(request, application.CustomerId, application.ReplacesLoanId, ct) is { } badReplacement) return badReplacement;
 
         application.LoanProduct = product;
         Apply(application, request);
@@ -232,6 +234,8 @@ public class LoanApplicationsController(
         a.BusinessPurpose = r.BusinessPurpose;
         a.BusinessRevenueEstimate = r.BusinessRevenueEstimate;
         a.BusinessBasis = r.BusinessBasis?.Trim();
+        a.ReplacesLoanId = r.ReplacesLoanId;
+        a.ReplacementKind = r.ReplacesLoanId is null ? null : r.ReplacementKind ?? ReplacementKind.TopUp;
 
         if (r.DeclaredCourtOrder is not null || r.DeclaredDebtReview is not null)
         {
@@ -249,6 +253,24 @@ public class LoanApplicationsController(
     {
         var response = LoanApplicationResponse.From(application);
         return access.IsStaff ? response : response with { DecidedBy = null };
+    }
+
+    private async Task<ActionResult?> CheckReplacement(LoanApplicationRequest request, int customerId, int? existingReplaces, CancellationToken ct)
+    {
+        if (request.ReplacesLoanId is not { } loanId) return null;
+        if (existingReplaces is not null && existingReplaces != loanId)
+            return Invalid(nameof(request.ReplacesLoanId), "The loan being replaced cannot be changed.");
+
+        var loan = await db.Loans.AsNoTracking().FirstOrDefaultAsync(l => l.Id == loanId, ct);
+        if (loan is null || loan.CustomerId != customerId) return Invalid(nameof(request.ReplacesLoanId), "That loan does not exist.");
+        if (loan.Status != LoanStatus.Active) return Invalid(nameof(request.ReplacesLoanId), "Only an active loan can be replaced.");
+        if (request.RequestedAmount <= loan.OutstandingPrincipal)
+            return Invalid(nameof(request.RequestedAmount), "The new loan must be larger than what is still owed on the loan it replaces.");
+
+        var pending = await db.LoanApplications.AnyAsync(a => a.ReplacesLoanId == loanId && a.Loan == null &&
+            (a.Status == ApplicationStatus.Draft || a.Status == ApplicationStatus.Submitted || a.Status == ApplicationStatus.UnderReview || a.Status == ApplicationStatus.Approved)
+            && a.Id != 0, ct);
+        return pending && existingReplaces is null ? ConflictProblem("There is already an open replacement application for this loan.") : null;
     }
 
     private async Task<ActionResult?> LendingBlocked(CancellationToken ct)

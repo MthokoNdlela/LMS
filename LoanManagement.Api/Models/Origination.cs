@@ -80,6 +80,8 @@ public class DecisionRecord
     public string? DominantReason { get; set; }
     public bool CanOfficerOverride { get; set; }
     public string? Reason { get; set; }
+    public string? ModelVersion { get; set; }
+    public decimal? ModelScore { get; set; }
     public string RulesJson { get; set; } = "[]";
     public string InputJson { get; set; } = "{}";
     public int? AffordabilityAssessmentId { get; set; }
@@ -125,6 +127,12 @@ public class Quotation
     public string ScheduleJson { get; set; } = "[]";
     public string PricingRuleVersion { get; set; } = string.Empty;
     public string RulesSnapshotJson { get; set; } = "{}";
+    public string TemplateVersion { get; set; } = string.Empty;
+
+    // For a replacement agreement: what the replaced loan costs to settle, shown separately from the new money.
+    public int? ReplacedLoanId { get; set; }
+    public decimal SettlementValue { get; set; }
+    public decimal NetProceeds { get; set; }
 
     public string Language { get; set; } = "en";
     public string? RegistrationNumber { get; set; }

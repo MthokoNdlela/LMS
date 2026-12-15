@@ -18,6 +18,9 @@ public interface IOrigination
     Task<ClassificationRules> LoadClassificationRulesAsync(DateOnly asAt, CancellationToken ct);
     Task<bool> IsFirstLoanOfYearAsync(int customerId, DateOnly date, CancellationToken ct);
 
+    // True when the application replaces a loan of a kind that carries no initiation fee (Regulation 43(2)).
+    Task<bool> IsFeeFreeReplacementAsync(LoanApplication application, DateOnly date, CancellationToken ct);
+
     // Runs the Regulation 23A assessment, the over-indebtedness test and the decision pipeline, stores the evidence
     // and moves the application to Approved, Declined or UnderReview (referred). The caller saves the changes.
     Task<AssessmentRun> AssessAndDecideAsync(
@@ -67,6 +70,19 @@ public class Origination(
         return !await db.Loans.AnyAsync(l => l.CustomerId == customerId && l.DisbursementDate >= start && l.DisbursementDate <= end, ct);
     }
 
+    public async Task<bool> IsFeeFreeReplacementAsync(LoanApplication application, DateOnly date, CancellationToken ct)
+    {
+        if (application.ReplacesLoanId is null || application.ReplacementKind is null) return false;
+
+        var free = (await parameters.GetAsync(ReplacementNoInitiationFee, date, ct))?.Value;
+        if (free is not null && bool.TryParse(free, out var enabled) && !enabled) return false;
+
+        // The kinds that are caught are configurable by the compliance officer pending legal confirmation.
+        var kinds = (await parameters.GetAsync(ReplacementKindsCaught, date, ct))?.Value ?? "TopUp,Increase,Refinance,Consolidation";
+        return kinds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Contains(application.ReplacementKind.ToString(), StringComparer.OrdinalIgnoreCase);
+    }
+
     public async Task<AssessmentRun> AssessAndDecideAsync(
         LoanApplication app, InsuranceCover insurance, AssessOptions? options, CancellationToken ct)
     {
@@ -77,8 +93,10 @@ public class Origination(
 
         var first = await IsFirstLoanOfYearAsync(customer.Id, today, ct);
         var rate = first ? product.FirstLoanMonthlyRatePercent : product.SubsequentLoanMonthlyRatePercent;
+        var feeFree = await IsFeeFreeReplacementAsync(app, today, ct);
         var pricing = PricingEngine.Compute(
-            new PricingRequest(app.RequestedAmount, app.TermMonths, first, rate, product.MonthlyServiceFee, today, Insurance: insurance), rules);
+            new PricingRequest(app.RequestedAmount, app.TermMonths, first, rate, product.MonthlyServiceFee, today, Insurance: insurance,
+                IsReplacement: feeFree), rules);
         // The assessment uses the largest monthly outflow in the schedule, which is the most the consumer must find.
         var instalment = pricing.Schedule.Count > 0 ? pricing.Schedule.Max(l => l.Total) : 0m;
 
@@ -112,7 +130,8 @@ public class Origination(
         // Existing obligations and history: declaration, bureau and our own ledger.
         var bureauResult = await bureau.CheckAsync(customer, ct);
         var loans = await db.Loans.AsNoTracking().Include(l => l.Schedule).Where(l => l.CustomerId == customer.Id).ToListAsync(ct);
-        var ledger = loans.Where(l => l.Status == LoanStatus.Active)
+        // The loan being replaced is settled by the new one, so it is not an existing obligation or a concurrent loan.
+        var ledger = loans.Where(l => l.Status == LoanStatus.Active && l.Id != app.ReplacesLoanId)
             .Sum(l => l.MonthlyInstallment + l.MonthlyServiceFee + l.InsurancePremium);
         var obligations = OverIndebtednessTest.ResolveObligations(app.DeclaredObligations, bureauResult.MonthlyObligations, ledger);
         var history = BuildHistory(loans, today);
@@ -174,6 +193,15 @@ public class Origination(
         };
         db.AffordabilityAssessments.Add(assessment);
 
+        // Scorecards: the approved champion is used in the decision; challengers run alongside without affecting it.
+        var scoreInputs = new ScoreInputs(bureauResult.Score, affordability.GrossIncomeUsed, affordability.DiscretionaryAfterLoan,
+            history.LatePayments, history.MaxDaysInArrears, obligations.Amount);
+        var models = await db.ScoringModels.AsNoTracking()
+            .Where(m => m.Status == ModelStatus.Approved && m.EffectiveFrom != null && m.EffectiveFrom <= today).ToListAsync(ct);
+        var championModel = models.Where(m => m.Role == ModelRole.Champion).OrderByDescending(m => m.Version).FirstOrDefault();
+        (ScoringModel Model, ScoreResult Score)? champion = championModel is null ? null
+            : (championModel, ScoringEngine.Score(ScoringEngine.ParseVariables(championModel.VariablesJson), championModel.BaseScore, championModel.CutOff, scoreInputs));
+
         // Decision
         var gateResult = await gate.EvaluateAsync(ct);
         var understanding = await UnderstandingStateAsync(app.Id, ct);
@@ -194,7 +222,8 @@ public class Origination(
             DataMessage: string.Join(" ", missing), IncomeInconsistent: app.IncomeInconsistent,
             BureauScore: bureauResult.Score, BureauMinScore: product.BureauMinScore, BureauReferScore: product.BureauReferScore,
             BureauAdverseListing: bureauResult.HasAdverseListing, AutoApprovalMaxAmount: autoLimit,
-            ConcurrentLoans: loans.Count(l => l.Status == LoanStatus.Active), MaxConcurrentLoans: (int?)maxConcurrent);
+            ConcurrentLoans: loans.Count(l => l.Status == LoanStatus.Active && l.Id != app.ReplacesLoanId),
+            MaxConcurrentLoans: (int?)maxConcurrent, ModelScore: champion?.Score.Score, ModelCutOff: champion?.Model.CutOff);
         var result = DecisionEngine.Decide(decisionInput);
 
         var decision = new DecisionRecord
@@ -207,9 +236,20 @@ public class Origination(
             DominantReason = result.DominantReason,
             CanOfficerOverride = result.CanOfficerOverride,
             RulesJson = EvidenceJson.Write(result.Rules),
-            InputJson = EvidenceJson.Write(decisionInput)
+            InputJson = EvidenceJson.Write(decisionInput),
+            ModelVersion = champion?.Model.Label,
+            ModelScore = champion?.Score.Score
         };
         db.DecisionRecords.Add(decision);
+
+        foreach (var challenger in models.Where(m => m.Role == ModelRole.Challenger))
+        {
+            var s = ScoringEngine.Score(ScoringEngine.ParseVariables(challenger.VariablesJson), challenger.BaseScore, challenger.CutOff, scoreInputs);
+            db.ChallengerRuns.Add(new ChallengerRun
+            {
+                LoanApplication = app, ScoringModelId = challenger.Id, Score = s.Score, WouldApprove = s.Approved, LiveOutcome = result.Outcome
+            });
+        }
 
         app.Status = result.Outcome switch
         {

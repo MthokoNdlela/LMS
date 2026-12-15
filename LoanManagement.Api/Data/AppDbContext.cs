@@ -30,6 +30,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<Quotation> Quotations => Set<Quotation>();
     public DbSet<UnderstandingCheck> UnderstandingChecks => Set<UnderstandingCheck>();
     public DbSet<CreditAgreement> CreditAgreements => Set<CreditAgreement>();
+    public DbSet<ScoringModel> ScoringModels => Set<ScoringModel>();
+    public DbSet<ChallengerRun> ChallengerRuns => Set<ChallengerRun>();
+    public DbSet<DocumentTemplate> DocumentTemplates => Set<DocumentTemplate>();
+    public DbSet<DeliveryRecord> DeliveryRecords => Set<DeliveryRecord>();
+    public DbSet<NoticeAddress> NoticeAddresses => Set<NoticeAddress>();
+    public DbSet<ReasonRequest> ReasonRequests => Set<ReasonRequest>();
     public const string QuotationNumberSequence = "QuotationNumberSeq";
     public const string AgreementNumberSequence = "AgreementNumberSeq";
 
@@ -67,6 +73,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
 
     private static string? Truncate(string? value, int max) => value is not null && value.Length > max ? value[..max] : value;
 
+    // Requirement 3.8: no code path may raise the principal of an existing loan. A top up or increase is a new
+    // application that goes through the full assessment and decision pipeline.
+    private void EnsureNoPrincipalIncrease()
+    {
+        foreach (var entry in ChangeTracker.Entries<Loan>().Where(e => e.State == EntityState.Modified))
+        {
+            var property = entry.Property(l => l.PrincipalAmount);
+            if (property.IsModified && property.CurrentValue > property.OriginalValue)
+                throw new InvalidOperationException(
+                    "The principal of an existing loan cannot be increased. Create a replacement application so it is assessed again.");
+        }
+    }
+
     // Requirement 3.1: a loan can only exist for an application that has a completed affordability assessment.
     // This is enforced here, at the data layer, so no code path can skip it.
     private async Task EnsureLoansHaveAssessmentsAsync(CancellationToken ct)
@@ -92,6 +111,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             throw new InvalidOperationException("Audit log entries cannot be changed or deleted.");
 
         await EnsureLoansHaveAssessmentsAsync(cancellationToken);
+        EnsureNoPrincipalIncrease();
 
         if (_pendingAudit.Count == 0) return await base.SaveChangesAsync(cancellationToken);
 
@@ -251,6 +271,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.RuleVersion).HasMaxLength(30);
             e.Property(x => x.DominantReasonCode).HasMaxLength(50);
             e.Property(x => x.DominantReason).HasMaxLength(500);
+            e.Property(x => x.ModelVersion).HasMaxLength(100);
+            e.Property(x => x.ModelScore).HasPrecision(9, 2);
             e.Property(x => x.Reason).HasMaxLength(1000);
             e.HasIndex(x => new { x.LoanApplicationId, x.DecidedAt });
             e.HasOne(x => x.LoanApplication).WithMany(a => a.Decisions)
@@ -266,6 +288,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.DeliveryProof).HasMaxLength(500);
             e.Property(x => x.DocumentHash).HasMaxLength(64);
             e.Property(x => x.CreatedBy).HasMaxLength(100);
+            e.Property(x => x.TemplateVersion).HasMaxLength(100);
             e.HasIndex(x => x.QuotationNumber).IsUnique();
             e.HasIndex(x => new { x.LoanApplicationId, x.Status });
             e.HasOne(x => x.LoanApplication).WithMany(a => a.Quotations)
@@ -283,11 +306,77 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.HasIndex(x => x.QuotationId);
         });
 
+        modelBuilder.Entity<ScoringModel>(e =>
+        {
+            e.Ignore(x => x.Label);
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.Property(x => x.Author).HasMaxLength(100);
+            e.Property(x => x.Approver).HasMaxLength(100);
+            e.Property(x => x.BaseScore).HasPrecision(9, 2);
+            e.Property(x => x.CutOff).HasPrecision(9, 2);
+            e.HasIndex(x => new { x.Name, x.Version }).IsUnique();
+        });
+
+        modelBuilder.Entity<ChallengerRun>(e =>
+        {
+            e.Property(x => x.Score).HasPrecision(9, 2);
+            e.HasIndex(x => new { x.ScoringModelId, x.RunAt });
+            e.HasOne(x => x.LoanApplication).WithMany()
+                .HasForeignKey(x => x.LoanApplicationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ScoringModel).WithMany()
+                .HasForeignKey(x => x.ScoringModelId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DocumentTemplate>(e =>
+        {
+            e.Property(x => x.Language).HasMaxLength(10);
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.CreatedBy).HasMaxLength(100);
+            e.Property(x => x.ReviewedBy).HasMaxLength(100);
+            e.Property(x => x.ReviewNote).HasMaxLength(1000);
+            e.HasIndex(x => new { x.Type, x.Language, x.Version }).IsUnique();
+        });
+
+        modelBuilder.Entity<DeliveryRecord>(e =>
+        {
+            e.Property(x => x.DocumentType).HasMaxLength(50);
+            e.Property(x => x.DocumentHash).HasMaxLength(64);
+            e.Property(x => x.Proof).HasMaxLength(500);
+            e.Property(x => x.SentBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.CustomerId, x.SentAt });
+            e.HasIndex(x => new { x.DocumentType, x.DocumentId });
+            e.HasOne(x => x.Customer).WithMany()
+                .HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<NoticeAddress>(e =>
+        {
+            e.Property(x => x.Address).HasMaxLength(500);
+            e.Property(x => x.RecordedBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.CustomerId, x.RecordedAt });
+            e.HasOne(x => x.Customer).WithMany()
+                .HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ReasonRequest>(e =>
+        {
+            e.Property(x => x.RequestedVia).HasMaxLength(100);
+            e.Property(x => x.DominantReasonCode).HasMaxLength(50);
+            e.Property(x => x.LetterHash).HasMaxLength(64);
+            e.Property(x => x.TemplateVersion).HasMaxLength(100);
+            e.Property(x => x.DeliveryProof).HasMaxLength(500);
+            e.Property(x => x.HandledBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.Status, x.DueOn });
+            e.HasOne(x => x.LoanApplication).WithMany()
+                .HasForeignKey(x => x.LoanApplicationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<CreditAgreement>(e =>
         {
             e.Property(x => x.AgreementNumber).HasMaxLength(30);
             e.Property(x => x.Language).HasMaxLength(10);
-            e.Property(x => x.TemplateVersion).HasMaxLength(30);
+            e.Property(x => x.TemplateVersion).HasMaxLength(100);
             e.Property(x => x.DocumentHash).HasMaxLength(64);
             e.Property(x => x.SignedBy).HasMaxLength(100);
             e.Property(x => x.SignatureReference).HasMaxLength(100);

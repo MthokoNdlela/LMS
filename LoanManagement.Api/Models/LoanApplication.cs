@@ -12,6 +12,14 @@ public enum ApplicationStatus
     Withdrawn
 }
 
+public enum ReplacementKind
+{
+    TopUp = 1,
+    Increase = 2,
+    Refinance = 3,
+    Consolidation = 4
+}
+
 public class LoanApplication
 {
     public int Id { get; set; }
@@ -53,6 +61,10 @@ public class LoanApplication
 
     // Set when declared income and documented income differ by more than the tolerance.
     public bool IncomeInconsistent { get; set; }
+
+    // Set for a top up, increase, refinance or consolidation. The new agreement replaces this loan.
+    public int? ReplacesLoanId { get; set; }
+    public ReplacementKind? ReplacementKind { get; set; }
 
     public List<AffordabilityAssessment> Assessments { get; set; } = [];
     public List<DecisionRecord> Decisions { get; set; } = [];

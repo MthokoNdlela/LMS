@@ -32,7 +32,8 @@ public interface IContracting
 // checks the previous one again on the server, so no step can be skipped by calling the API directly.
 public class Contracting(
     AppDbContext db, IOrigination origination, ILendingGate gate, IRegulatoryParameters parameters, IBusinessDays businessDays,
-    ICurrentUser user, IOptions<CompanyOptions> company, INumbers numbers, IESignatureProvider signatures) : IContracting
+    ICurrentUser user, IOptions<CompanyOptions> company, INumbers numbers, IESignatureProvider signatures,
+    ITemplates templates, IDelivery delivery) : IContracting
 {
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -51,12 +52,29 @@ public class Contracting(
 
         var customer = app.Customer;
         var product = app.LoanProduct;
-        if (!DocumentGenerator.SupportedLanguages.Contains(customer.PreferredLanguage))
-            return ServiceResult<Quotation>.Fail($"Documents are not yet available in '{customer.PreferredLanguage}'.", 422);
+        var template = await templates.ResolveAsync(TemplateType.Quotation, customer.PreferredLanguage, !gateResult.IsTest, ct);
+        if (template is null)
+            return ServiceResult<Quotation>.Fail(
+                $"There is no approved quotation template in '{customer.PreferredLanguage}'. The compliance officer must approve one.", 422);
         if (insurance != InsuranceCover.None && !product.CreditLifeOffered)
             return ServiceResult<Quotation>.Fail("This product does not offer credit life insurance.", 422);
 
+        // A replacement agreement: the settlement of the old loan is shown on its own, and no initiation fee is charged.
+        Loan? replaced = null;
+        SettlementResult? settlement = null;
         var today = Today;
+        if (app.ReplacesLoanId is { } replacedId)
+        {
+            replaced = await db.Loans.Include(l => l.Schedule).FirstOrDefaultAsync(l => l.Id == replacedId, ct);
+            if (replaced is null || replaced.CustomerId != customer.Id || replaced.Status != LoanStatus.Active)
+                return ServiceResult<Quotation>.Fail("The loan being replaced is no longer active.", 422);
+            settlement = SettlementCalculator.Calculate(replaced.Schedule, today);
+            if (app.RequestedAmount < settlement.Value)
+                return ServiceResult<Quotation>.Fail(
+                    $"The new loan of R{app.RequestedAmount:0.00} is less than the R{settlement.Value:0.00} needed to settle the loan it replaces.", 422);
+        }
+        var feeFree = await origination.IsFeeFreeReplacementAsync(app, today, ct);
+
         var rules = await origination.LoadPricingRulesAsync(today, ct);
         var classification = AgreementClassifier.Classify(app.RequestedAmount, app.TermMonths, await origination.LoadClassificationRulesAsync(today, ct));
         if (!classification.IsOffered) return ServiceResult<Quotation>.Fail(classification.Message!, 422);
@@ -70,7 +88,8 @@ public class Contracting(
         var first = await origination.IsFirstLoanOfYearAsync(customer.Id, today, ct);
         var rate = first ? product.FirstLoanMonthlyRatePercent : product.SubsequentLoanMonthlyRatePercent;
         var pricing = PricingEngine.Compute(
-            new PricingRequest(app.RequestedAmount, app.TermMonths, first, rate, product.MonthlyServiceFee, today, Insurance: insurance), rules);
+            new PricingRequest(app.RequestedAmount, app.TermMonths, first, rate, product.MonthlyServiceFee, today, Insurance: insurance,
+                IsReplacement: feeFree), rules);
         if (!pricing.IsCompliant)
             return ServiceResult<Quotation>.Fail($"The pricing check failed: {string.Join(" ", pricing.Breaches.Select(b => b.Message))}", 422);
 
@@ -115,26 +134,32 @@ public class Contracting(
             Language = customer.PreferredLanguage,
             RegistrationNumber = registration?.RegistrationNumber,
             IsTest = gateResult.IsTest,
+            ReplacedLoanId = replaced?.Id,
+            SettlementValue = settlement?.Value ?? 0m,
+            NetProceeds = settlement is null ? 0m : Math.Round(app.RequestedAmount - settlement.Value, 2),
             CreatedBy = user.Username
         };
 
         try
         {
-            var document = DocumentGenerator.Quotation(quotation, customer, company.Value, quotation.RegistrationNumber, quotation.IsTest, !quotation.IsTest);
+            var document = DocumentGenerator.Quotation(quotation, customer, company.Value, quotation.RegistrationNumber, quotation.IsTest, !quotation.IsTest, template);
             quotation.DocumentText = document.Text;
             quotation.DocumentHash = document.Hash;
+            quotation.TemplateVersion = document.TemplateVersion;
         }
         catch (DocumentFieldMissingException ex)
         {
             return ServiceResult<Quotation>.Fail(ex.Message, 422);
         }
 
-        // Presented on the application page; proof of delivery through the consumer's chosen channel arrives with the delivery service.
-        quotation.DeliveredAt = quotation.PresentedAt;
-        quotation.DeliveredVia = DeliveryChannel.WebPage;
-        quotation.DeliveryProof = "Presented on the application page.";
-
+        // Delivery goes through the consumer's chosen channel and the proof is kept in the delivery register.
         db.Quotations.Add(quotation);
+        await db.SaveChangesAsync(ct);
+        var record = await delivery.SendAsync(customer, app.Id, "Quotation", quotation.Id, quotation.DocumentHash,
+            $"Quotation {quotation.QuotationNumber}", quotation.DocumentText, false, ct);
+        quotation.DeliveredAt = record.SentAt;
+        quotation.DeliveredVia = record.Channel;
+        quotation.DeliveryProof = record.Proof;
         db.Audit("Quotation.Issued", quotation,
             $"{quotation.QuotationNumber}: R{quotation.Principal:0.00} over {quotation.TermMonths} months, total R{quotation.TotalRepayable:0.00}, valid to {quotation.ExpiresOn:yyyy-MM-dd}");
         await db.SaveChangesAsync(ct);
@@ -319,10 +344,14 @@ public class Contracting(
         if (existing is not null) return ServiceResult<CreditAgreement>.Success(existing);
 
         var number = await numbers.AgreementAsync(ct);
+        var template = await templates.ResolveAsync(TemplateType.Agreement, quotation.Language, !quotation.IsTest, ct);
+        if (template is null)
+            return ServiceResult<CreditAgreement>.Fail(
+                $"There is no approved agreement template in '{quotation.Language}'. The compliance officer must approve one.", 422);
         GeneratedDocument document;
         try
         {
-            document = DocumentGenerator.Agreement(quotation, app.Customer, company.Value, quotation.RegistrationNumber, quotation.IsTest, !quotation.IsTest, number);
+            document = DocumentGenerator.Agreement(quotation, app.Customer, company.Value, quotation.RegistrationNumber, quotation.IsTest, !quotation.IsTest, number, template);
         }
         catch (DocumentFieldMissingException ex)
         {
@@ -433,8 +462,51 @@ public class Contracting(
         db.Audit("CreditAgreement.Signed", agreement, $"{agreement.AgreementNumber} signed by {signatureMethod}; reference {reference}");
         db.Audit("Loan.Created", loan,
             $"{loan.LoanNumber}: R{loan.PrincipalAmount:0.00} over {loan.TermMonths} months from {agreement.AgreementNumber}{(loan.IsTest ? " (TEST)" : "")}");
+
+        // The old loan is closed only now that the new loan exists, in the same transaction.
+        if (quotation.ReplacedLoanId is { } replacedId)
+        {
+            var replaced = await db.Loans.Include(l => l.Schedule).FirstOrDefaultAsync(l => l.Id == replacedId, ct);
+            if (replaced is null || replaced.Status != LoanStatus.Active)
+                return ServiceResult<Loan>.Fail("The loan being replaced is no longer active.");
+            CloseReplacedLoan(replaced, loan, quotation.SettlementValue, today);
+        }
+
+        // The address in the agreement is the address for legal notices until the consumer gives another in writing.
+        var consumer = app.Customer;
+        db.NoticeAddresses.Add(new NoticeAddress
+        {
+            Customer = consumer, Source = AddressSource.Agreement, RecordedBy = user.Username,
+            Address = $"{consumer.AddressLine1}, {consumer.City}, {consumer.PostalCode}"
+        });
+
+        await db.SaveChangesAsync(ct);
+        await delivery.SendAsync(consumer, app.Id, Delivery.AgreementCopy, agreement.Id, agreement.DocumentHash,
+            $"Your agreement {agreement.AgreementNumber}", agreement.DocumentText, false, ct);
         await db.SaveChangesAsync(ct);
         return ServiceResult<Loan>.Success(loan);
+    }
+
+    // Pays off the replaced loan with a settlement payment. Interest and fees that are not yet earned are not charged.
+    private void CloseReplacedLoan(Loan replaced, Loan replacement, decimal settlementValue, DateOnly today)
+    {
+        SettlementCalculator.WaiveUnearned(replaced.Schedule, today);
+        var amount = Math.Round(replaced.Schedule.Sum(s => s.Outstanding), 2);
+        if (amount > 0m)
+        {
+            var allocations = PaymentAllocator.Allocate(replaced.Schedule, amount, today);
+            db.Payments.Add(new Payment
+            {
+                Loan = replaced, Amount = amount, PaymentDate = today, Method = PaymentMethod.Refinance,
+                Reference = $"Settled by {replacement.LoanNumber}", ReceivedBy = user.Username,
+                FeesAllocated = allocations.Sum(a => a.FeesAmount), InterestAllocated = allocations.Sum(a => a.InterestAmount),
+                PrincipalAllocated = allocations.Sum(a => a.PrincipalAmount), Allocations = allocations
+            });
+        }
+        LoanBalances.Refresh(replaced);
+        replaced.Status = LoanStatus.Settled;
+        replacement.ReplacesLoanId = replaced.Id;
+        db.Audit("Loan.SettledByReplacement", replaced, $"Settled with {amount:0.00} by new loan {replacement.LoanNumber}");
     }
 
     private async Task<Loan> BuildLoanAsync(CreditAgreement agreement, DateOnly today, CancellationToken ct)
@@ -458,6 +530,7 @@ public class Contracting(
             QuotationId = q.Id,
             AgreementId = agreement.Id,
             IsTest = agreement.IsTest,
+            ReplacesLoanId = q.ReplacedLoanId,
             DisbursementDate = today,
             FirstDueDate = today.AddMonths(1),
             MaturityDate = today.AddMonths(q.TermMonths)

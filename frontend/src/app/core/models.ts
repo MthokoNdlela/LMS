@@ -168,6 +168,8 @@ export interface LoanApplicationRequest {
   declaredCourtOrder: boolean | null;
   declaredDebtReview: boolean | null;
   truthConfirmed: boolean;
+  replacesLoanId: number | null;
+  replacementKind: ReplacementKind | null;
 }
 
 export interface LoanApplication {
@@ -203,6 +205,8 @@ export interface LoanApplication {
   declaredDebtReview: boolean | null;
   truthConfirmed: boolean;
   incomeInconsistent: boolean;
+  replacesLoanId: number | null;
+  replacementKind: ReplacementKind | null;
 }
 
 export interface AssessRequest {
@@ -330,6 +334,10 @@ export interface Quotation {
   deliveryProof: string | null;
   documentText: string;
   documentHash: string;
+  templateVersion: string;
+  replacedLoanId: number | null;
+  settlementValue: number;
+  netProceeds: number;
 }
 
 export interface QuestionView {
@@ -633,4 +641,200 @@ export interface StaffUser {
   role: Role;
   customerId: number | null;
   createdAt: string;
+}
+
+// ---- Governance, templates, reasons and delivery ----
+
+export type ModelStatus = 'Draft' | 'Approved' | 'Retired';
+export type ModelRole = 'Champion' | 'Challenger';
+export type TemplateType = 'Quotation' | 'Agreement' | 'ReasonLetter';
+export const TEMPLATE_TYPES: TemplateType[] = ['Quotation', 'Agreement', 'ReasonLetter'];
+export type TemplateStatus = 'Draft' | 'Approved' | 'Retired';
+export type ReasonRequestStatus = 'Open' | 'LetterReady' | 'Delivered';
+export type ReplacementKind = 'TopUp' | 'Increase' | 'Refinance' | 'Consolidation';
+export const REPLACEMENT_KINDS: ReplacementKind[] = ['TopUp', 'Increase', 'Refinance', 'Consolidation'];
+
+export interface ModelVariable {
+  name: string;
+  weight: number;
+}
+
+export interface ScoringModel {
+  id: number;
+  name: string;
+  version: number;
+  label: string;
+  status: ModelStatus;
+  role: ModelRole;
+  variables: ModelVariable[];
+  baseScore: number;
+  cutOff: number;
+  notes: string | null;
+  testResultsJson: string;
+  author: string;
+  createdAt: string;
+  approver: string | null;
+  approvedAt: string | null;
+  effectiveFrom: string | null;
+}
+
+export interface ModelRequest {
+  name: string;
+  variables: ModelVariable[];
+  baseScore: number;
+  cutOff: number;
+  notes: string | null;
+}
+
+export interface ModelCheck {
+  isAcceptable: boolean;
+  prohibited: string[];
+  proxies: string[];
+  unknown: string[];
+  duplicates: string[];
+}
+
+export interface Feature {
+  name: string;
+  description: string;
+}
+
+export interface ProhibitedInfo {
+  grounds: string[];
+  proxies: { variable: string; reason: string }[];
+  note: string;
+}
+
+export interface GroupStat {
+  dimension: string;
+  group: string;
+  applications: number;
+  approved: number;
+  declined: number;
+  referred: number;
+  approvalRatePercent: number;
+  averageMonthlyRate: number;
+  topDeclineReason: string | null;
+  materialDisparity: boolean;
+}
+
+export interface ChallengerSummary {
+  modelId: number;
+  model: string;
+  applications: number;
+  wouldApprove: number;
+  liveApproved: number;
+  disagreements: number;
+  averageScore: number;
+}
+
+export interface Monitoring {
+  from: string;
+  to: string;
+  decisions: number;
+  groups: GroupStat[];
+  challengers: ChallengerSummary[];
+  method: string;
+}
+
+export interface ClauseHit {
+  ruleId: string;
+  description: string;
+  match: string;
+}
+
+export interface DocumentTemplate {
+  id: number;
+  type: TemplateType;
+  language: string;
+  version: number;
+  name: string;
+  body: string;
+  status: TemplateStatus;
+  effectiveFrom: string | null;
+  clauseHits: ClauseHit[];
+  createdBy: string;
+  createdAt: string;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  reviewDue: string | null;
+  reviewOverdue: boolean;
+}
+
+export interface TemplateFieldInfo {
+  type: TemplateType;
+  required: string[];
+  optional: string[];
+}
+
+export interface TemplateFieldsResponse {
+  types: TemplateFieldInfo[];
+  plainLanguageChecklist: string[];
+  syntax: string;
+}
+
+export interface ReasonRequest {
+  id: number;
+  loanApplicationId: number;
+  applicationNumber: string;
+  customerName: string;
+  requestedAt: string;
+  requestedVia: string;
+  dueOn: string;
+  status: ReasonRequestStatus;
+  dominantReasonCode: string | null;
+  plainReason: string | null;
+  letterText: string | null;
+  letterAt: string | null;
+  deliveredAt: string | null;
+  deliveredVia: DeliveryChannel | null;
+  deliveryProof: string | null;
+  handledBy: string | null;
+  overdue: boolean;
+  dueSoon: boolean;
+  daysTaken: number | null;
+}
+
+export interface ReasonReport {
+  total: number;
+  delivered: number;
+  open: number;
+  overdue: number;
+  averageDaysTaken: number | null;
+  maxDaysTaken: number | null;
+}
+
+export interface DeliveryRecord {
+  id: number;
+  customerId: number;
+  loanApplicationId: number | null;
+  documentType: string;
+  documentId: number;
+  documentHash: string;
+  channel: DeliveryChannel;
+  sentAt: string;
+  proof: string;
+  sentBy: string;
+  isReplacementCopy: boolean;
+}
+
+export type AddressSource = 'Agreement' | 'WrittenRequest' | 'Email';
+
+export interface NoticeAddress {
+  id: number;
+  customerId: number;
+  address: string;
+  source: AddressSource;
+  recordedAt: string;
+  recordedBy: string;
+}
+
+export interface Settlement {
+  loanId: number;
+  loanNumber: string;
+  value: number;
+  principal: number;
+  interestAndFeesDue: number;
+  unearnedWaived: number;
 }

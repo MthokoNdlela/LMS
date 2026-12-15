@@ -30,6 +30,10 @@ public class LoanApplicationRequest : IValidatableObject
     public bool? DeclaredDebtReview { get; set; }
     public bool TruthConfirmed { get; set; }
 
+    // Set for a top up, increase, refinance or consolidation of an existing loan.
+    public int? ReplacesLoanId { get; set; }
+    public ReplacementKind? ReplacementKind { get; set; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (PayPeriodIncomes is { Length: > 0 } && PayPeriodIncomes.Any(p => p < 0))
@@ -65,7 +69,7 @@ public record LoanApplicationResponse(
     DateTime CreatedAt, int? LoanId, IncomeType IncomeType, decimal GrossMonthlyIncome, IReadOnlyList<decimal>? PayPeriodIncomes,
     decimal StatutoryDeductions, decimal DeclaredExpenses, decimal? DeclaredObligations, bool HouseholdShared,
     bool BusinessPurpose, decimal? BusinessRevenueEstimate, string? BusinessBasis, bool? DeclaredCourtOrder,
-    bool? DeclaredDebtReview, bool TruthConfirmed, bool IncomeInconsistent)
+    bool? DeclaredDebtReview, bool TruthConfirmed, bool IncomeInconsistent, int? ReplacesLoanId, ReplacementKind? ReplacementKind)
 {
     // Expects Customer, LoanProduct and Loan to be loaded.
     public static LoanApplicationResponse From(LoanApplication a) =>
@@ -75,7 +79,7 @@ public record LoanApplicationResponse(
             a.IncomeType, a.GrossMonthlyIncome, EvidenceJson.Read<List<decimal>>(a.PayPeriodIncomesJson),
             a.StatutoryDeductions, a.DeclaredExpenses, a.DeclaredObligations, a.HouseholdShared, a.BusinessPurpose,
             a.BusinessRevenueEstimate, a.BusinessBasis, a.DeclaredCourtOrder, a.DeclaredDebtReview,
-            a.TruthConfirmedAt is not null, a.IncomeInconsistent);
+            a.TruthConfirmedAt is not null, a.IncomeInconsistent, a.ReplacesLoanId, a.ReplacementKind);
 }
 
 public record CalcStepResponse(string Name, decimal Value, string Note);
@@ -124,7 +128,7 @@ public record QuotationResponse(
     InsuranceCover Insurance, decimal InsurancePremiumPerMonth, decimal VatOnFees, decimal TotalInterest,
     decimal TotalCostOfCredit, decimal TotalRepayable, decimal FirstInstalment, IReadOnlyList<PricingLine> Schedule,
     string Language, string? RegistrationNumber, bool IsTest, DateTime? DeliveredAt, string? DeliveryProof,
-    string DocumentText, string DocumentHash)
+    string DocumentText, string DocumentHash, string TemplateVersion, int? ReplacedLoanId, decimal SettlementValue, decimal NetProceeds)
 {
     public static QuotationResponse From(Quotation q) =>
         new(q.Id, q.QuotationNumber, q.LoanApplicationId, q.Status, q.PresentedAt, q.ExpiresOn, q.Principal, q.TermMonths,
@@ -132,7 +136,8 @@ public record QuotationResponse(
             q.InitiationFee, q.ServiceFeePerMonth, q.Insurance, q.InsurancePremiumPerMonth, q.VatOnFees, q.TotalInterest,
             q.TotalCostOfCredit, q.TotalRepayable, q.FirstInstalment,
             EvidenceJson.Read<List<PricingLine>>(q.ScheduleJson) ?? [], q.Language, q.RegistrationNumber, q.IsTest,
-            q.DeliveredAt, q.DeliveryProof, q.DocumentText, q.DocumentHash);
+            q.DeliveredAt, q.DeliveryProof, q.DocumentText, q.DocumentHash, q.TemplateVersion, q.ReplacedLoanId,
+            q.SettlementValue, q.NetProceeds);
 }
 
 public record UnderstandingResponse(
