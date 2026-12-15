@@ -4,10 +4,13 @@ using LoanManagement.Api.Models;
 
 namespace LoanManagement.Api.Services;
 
-public record BureauResult(int Score, bool HasAdverseListing, string Reference);
+// MonthlyObligations is what the bureau reports the consumer already pays on credit; null when the bureau gave none.
+public record BureauResult(int Score, bool HasAdverseListing, string Reference, decimal? MonthlyObligations = null);
 
 public interface ICreditBureau
 {
+    // True for stand-ins that do not talk to a real bureau; production lending must not rely on them.
+    bool IsSimulated { get; }
     Task<BureauResult> CheckAsync(Customer customer, CancellationToken ct);
 }
 
@@ -16,6 +19,8 @@ public interface ICreditBureau
 // registering another ICreditBureau implementation.
 public class SimulatedCreditBureau : ICreditBureau
 {
+    public bool IsSimulated => true;
+
     public Task<BureauResult> CheckAsync(Customer customer, CancellationToken ct)
     {
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(customer.NationalIdNumber.Trim().ToUpperInvariant()));

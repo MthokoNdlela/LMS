@@ -4,8 +4,8 @@ import { Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api';
 import { AuthService } from '../../core/auth.service';
 import { apiError } from '../../core/errors';
-import { blankToNull } from '../../core/format';
-import { CustomerRequest } from '../../core/models';
+import { blankToNull, humanize } from '../../core/format';
+import { CustomerRequest, DELIVERY_CHANNELS, DeliveryChannel, EMPLOYMENT_STATUSES, EmploymentStatus } from '../../core/models';
 
 @Component({
   selector: 'app-customer-form',
@@ -25,13 +25,33 @@ import { CustomerRequest } from '../../core/models';
           <div class="field">
             <label for="dateOfBirth">Date of birth</label>
             <input id="dateOfBirth" type="date" formControlName="dateOfBirth" />
-            <span class="hint">Customers must be at least 18.</span>
+            <span class="hint">Customers must be at least 18. For a 13 digit ID number it must match the ID.</span>
           </div>
           <div class="field"><label for="nationalIdNumber">National ID number</label><input id="nationalIdNumber" formControlName="nationalIdNumber" /></div>
           <div class="field wide"><label for="addressLine1">Address line 1</label><input id="addressLine1" formControlName="addressLine1" /></div>
           <div class="field wide"><label for="addressLine2">Address line 2</label><input id="addressLine2" formControlName="addressLine2" /></div>
           <div class="field"><label for="city">City</label><input id="city" formControlName="city" /></div>
           <div class="field"><label for="postalCode">Postal code</label><input id="postalCode" formControlName="postalCode" /></div>
+          <div class="field">
+            <label for="employment">Employment</label>
+            <select id="employment" formControlName="employment">
+              @for (e of employment; track e) { <option [value]="e">{{ label(e) }}</option> }
+            </select>
+          </div>
+          <div class="field"><label for="employer">Employer or business</label><input id="employer" formControlName="employerName" /></div>
+          <div class="field">
+            <label for="language">Language for documents</label>
+            <select id="language" formControlName="preferredLanguage">
+              <option value="en">English</option>
+            </select>
+            <span class="hint">More official languages are offered once their approved templates are loaded.</span>
+          </div>
+          <div class="field">
+            <label for="delivery">How we send you documents</label>
+            <select id="delivery" formControlName="preferredDelivery">
+              @for (d of delivery; track d) { <option [value]="d">{{ label(d) }}</option> }
+            </select>
+          </div>
         </div>
         <div class="actions">
           <button class="btn primary" type="submit" [disabled]="busy()">Save</button>
@@ -62,14 +82,25 @@ export class CustomerForm implements OnInit {
     addressLine2: [''],
     city: ['', Validators.required],
     postalCode: ['', Validators.required],
+    employment: ['Employed' as EmploymentStatus],
+    employerName: [''],
+    preferredLanguage: ['en'],
+    preferredDelivery: ['Email' as DeliveryChannel],
   });
+
+  protected readonly employment = EMPLOYMENT_STATUSES;
+  protected readonly delivery = DELIVERY_CHANNELS;
+
+  protected label(value: string): string {
+    return humanize(value);
+  }
 
   ngOnInit(): void {
     const id = this.id();
     if (!id) return;
 
     this.api.customer(+id).subscribe({
-      next: (c) => this.form.patchValue({ ...c, phone: c.phone ?? '', addressLine2: c.addressLine2 ?? '' }),
+      next: (c) => this.form.patchValue({ ...c, phone: c.phone ?? '', addressLine2: c.addressLine2 ?? '', employerName: c.employerName ?? '' }),
       error: (e: unknown) => this.error.set(apiError(e)),
     });
   }
@@ -82,7 +113,9 @@ export class CustomerForm implements OnInit {
     }
 
     const value = this.form.getRawValue();
-    const body: CustomerRequest = { ...value, phone: blankToNull(value.phone), addressLine2: blankToNull(value.addressLine2) };
+    const body: CustomerRequest = {
+      ...value, phone: blankToNull(value.phone), addressLine2: blankToNull(value.addressLine2), employerName: blankToNull(value.employerName),
+    };
     const id = this.id();
 
     this.busy.set(true);

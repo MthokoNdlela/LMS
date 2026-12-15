@@ -26,6 +26,11 @@ builder.Services.AddScoped<IAccess, Access>();
 builder.Services.AddScoped<IRegulatoryParameters, RegulatoryParameters>();
 builder.Services.AddScoped<ILendingGate, LendingGate>();
 builder.Services.AddScoped<IBusinessDays, BusinessDays>();
+builder.Services.AddScoped<IOrigination, Origination>();
+builder.Services.AddScoped<IContracting, Contracting>();
+builder.Services.AddScoped<INumbers, SqlNumbers>();
+builder.Services.AddSingleton<IESignatureProvider, MockESignatureProvider>();
+builder.Services.Configure<CompanyOptions>(builder.Configuration.GetSection(CompanyOptions.Section));
 builder.Services.AddSingleton<ICreditBureau, SimulatedCreditBureau>();
 
 builder.Services.AddDbContext<AppDbContext>(options =>

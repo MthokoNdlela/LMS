@@ -1,6 +1,6 @@
 export type ApplicationStatus = 'Draft' | 'Submitted' | 'UnderReview' | 'Approved' | 'Declined' | 'Withdrawn';
 export type LoanStatus = 'Active' | 'Settled' | 'Defaulted' | 'WrittenOff';
-export type DocumentType = 'IdDocument' | 'ProofOfAddress' | 'ProofOfIncome' | 'Other';
+export type DocumentType = 'IdDocument' | 'ProofOfAddress' | 'ProofOfIncome' | 'Payslip' | 'BankStatement' | 'FinancialStatement' | 'Other';
 export type DocumentStatus = 'Pending' | 'Verified' | 'Rejected';
 export type AffordabilityOutcome = 'Pass' | 'Refer' | 'Fail';
 export type PaymentMethod = 'Eft' | 'DebitOrder' | 'Card' | 'Cash';
@@ -31,8 +31,27 @@ export const OBLIGATION_STATUSES: ObligationStatus[] = ['ToConfirm', 'Open', 'Su
 
 export const APPLICATION_STATUSES: ApplicationStatus[] = ['Draft', 'Submitted', 'UnderReview', 'Approved', 'Declined', 'Withdrawn'];
 export const LOAN_STATUSES: LoanStatus[] = ['Active', 'Settled', 'Defaulted', 'WrittenOff'];
-export const DOCUMENT_TYPES: DocumentType[] = ['IdDocument', 'ProofOfAddress', 'ProofOfIncome', 'Other'];
-export const REQUIRED_DOCUMENT_TYPES: DocumentType[] = ['IdDocument', 'ProofOfAddress', 'ProofOfIncome'];
+export const DOCUMENT_TYPES: DocumentType[] = ['IdDocument', 'ProofOfAddress', 'Payslip', 'BankStatement', 'ProofOfIncome', 'FinancialStatement', 'Other'];
+export const REQUIRED_DOCUMENT_TYPES: DocumentType[] = ['IdDocument', 'ProofOfAddress'];
+
+export type EmploymentStatus = 'Employed' | 'SelfEmployed' | 'Unemployed' | 'Other';
+export const EMPLOYMENT_STATUSES: EmploymentStatus[] = ['Employed', 'SelfEmployed', 'Unemployed', 'Other'];
+export type DeliveryChannel = 'Email' | 'Sms' | 'Post' | 'InPerson' | 'WebPage';
+export const DELIVERY_CHANNELS: DeliveryChannel[] = ['Email', 'Sms', 'Post', 'InPerson', 'WebPage'];
+export type DebtReviewStatus = 'None' | 'Applied' | 'UnderReview' | 'Rearranged' | 'Cleared';
+export const DEBT_REVIEW_STATUSES: DebtReviewStatus[] = ['None', 'Applied', 'UnderReview', 'Rearranged', 'Cleared'];
+export type DebtReviewSource = 'CustomerDeclaration' | 'Form17Point1Notice' | 'Form17Point2Notice' | 'BureauData' | 'CourtOrder' | 'Form19Clearance';
+export const DEBT_REVIEW_SOURCES: DebtReviewSource[] = ['Form17Point1Notice', 'Form17Point2Notice', 'CourtOrder', 'BureauData', 'Form19Clearance'];
+export type IncomeType = 'Salaried' | 'NonSalaried' | 'SelfEmployed';
+export const INCOME_TYPES: IncomeType[] = ['Salaried', 'NonSalaried', 'SelfEmployed'];
+export type AffordabilityResult = 'Pass' | 'Refer' | 'Fail';
+export type TestResult = 'Pass' | 'Fail' | 'InsufficientInformation';
+export type DecisionOutcome = 'Approved' | 'Declined' | 'Referred';
+export type RuleResult = 'Pass' | 'Refer' | 'Decline';
+export type InsuranceCover = 'None' | 'Life' | 'LifeAndDisability';
+export type QuotationStatus = 'Open' | 'Accepted' | 'Expired' | 'Superseded';
+export type AgreementStatus = 'AwaitingSignature' | 'Signed' | 'Cancelled';
+export type VerificationResult = 'Passed' | 'Failed';
 export const PAYMENT_METHODS: PaymentMethod[] = ['Eft', 'DebitOrder', 'Card', 'Cash'];
 export const ACTIVITY_TYPES: ActivityType[] = ['Reminder', 'Call', 'Sms', 'Email', 'ArrearsNotice', 'PromiseToPay', 'Note'];
 
@@ -61,12 +80,29 @@ export interface CustomerRequest {
   addressLine2: string | null;
   city: string;
   postalCode: string;
+  employment: EmploymentStatus;
+  employerName: string | null;
+  preferredLanguage: string;
+  preferredDelivery: DeliveryChannel;
 }
 
 export interface Customer extends CustomerRequest {
   id: number;
+  debtReviewStatus: DebtReviewStatus;
+  debtReviewDate: string | null;
+  debtReviewSource: DebtReviewSource | null;
   createdAt: string;
   updatedAt: string | null;
+}
+
+export interface IdentityVerification {
+  id: number;
+  customerId: number;
+  method: string;
+  result: VerificationResult;
+  verifiedBy: string;
+  verifiedAt: string;
+  notes: string | null;
 }
 
 export interface DocumentRequest {
@@ -88,22 +124,21 @@ export interface CustomerDocument {
   uploadedAt: string;
   reviewedAt: string | null;
   reviewedBy: string | null;
+  documentedMonthlyIncome: number | null;
 }
 
 export interface LoanProductRequest {
   name: string;
   description: string | null;
-  interestMethod: 'ReducingBalance';
-  annualInterestRate: number;
+  firstLoanMonthlyRatePercent: number;
+  subsequentLoanMonthlyRatePercent: number;
+  monthlyServiceFee: number;
+  creditLifeOffered: boolean;
   minAmount: number;
   maxAmount: number;
   minTermMonths: number;
   maxTermMonths: number;
-  originationFeePercent: number;
-  monthlyServiceFee: number;
-  lateFeeAmount: number;
-  arrearsGraceDays: number;
-  stressTestRatePoints: number;
+  stressMarginPercent: number;
   bureauMinScore: number;
   bureauReferScore: number;
   isActive: boolean;
@@ -120,6 +155,19 @@ export interface LoanApplicationRequest {
   requestedAmount: number;
   termMonths: number;
   purpose: string | null;
+  incomeType: IncomeType;
+  grossMonthlyIncome: number;
+  payPeriodIncomes: number[] | null;
+  statutoryDeductions: number;
+  declaredExpenses: number;
+  declaredObligations: number | null;
+  householdShared: boolean;
+  businessPurpose: boolean;
+  businessRevenueEstimate: number | null;
+  businessBasis: string | null;
+  declaredCourtOrder: boolean | null;
+  declaredDebtReview: boolean | null;
+  truthConfirmed: boolean;
 }
 
 export interface LoanApplication {
@@ -132,49 +180,199 @@ export interface LoanApplication {
   requestedAmount: number;
   termMonths: number;
   purpose: string | null;
+  channel: string;
   status: ApplicationStatus;
   submittedAt: string | null;
   decidedAt: string | null;
   decidedBy: string | null;
   decisionReason: string | null;
+  decisionReasonCode: string | null;
   createdAt: string;
   loanId: number | null;
+  incomeType: IncomeType;
+  grossMonthlyIncome: number;
+  payPeriodIncomes: number[] | null;
+  statutoryDeductions: number;
+  declaredExpenses: number;
+  declaredObligations: number | null;
+  householdShared: boolean;
+  businessPurpose: boolean;
+  businessRevenueEstimate: number | null;
+  businessBasis: string | null;
+  declaredCourtOrder: boolean | null;
+  declaredDebtReview: boolean | null;
+  truthConfirmed: boolean;
+  incomeInconsistent: boolean;
 }
 
-export interface AssessmentRequest {
-  grossMonthlyIncome: number;
-  netMonthlyIncome: number;
-  monthlyExpenses: number;
-  monthlyDebtObligations: number;
+export interface AssessRequest {
+  acceptLowerExpenses: boolean;
+  lowerExpensesReason: string | null;
+  annexureACompleted: boolean;
   notes: string | null;
 }
 
-export interface Assessment extends AssessmentRequest {
+export interface CalcStep {
+  name: string;
+  value: number;
+  note: string;
+}
+
+export interface Assessment {
   id: number;
   loanApplicationId: number;
-  proposedInstallment: number;
-  disposableIncome: number;
-  disposableAfterLoan: number;
-  debtToIncomeRatio: number;
-  maxAffordableInstallment: number;
-  outcome: AffordabilityOutcome;
   assessedAt: string;
-  assessedBy: string | null;
-  // Null on assessments recorded before these checks existed.
-  stressedInstallment: number;
-  stressedDisposableAfterLoan: number;
-  stressTestPassed: boolean | null;
+  assessedBy: string;
+  ruleVersion: string;
+  incomeType: IncomeType;
+  grossIncomeUsed: number;
+  statutoryDeductions: number;
+  declaredExpenses: number;
+  minimumExpenses: number;
+  expensesUsed: number;
+  existingObligations: number;
+  obligationsSource: string;
+  proposedInstalment: number;
+  discretionaryIncome: number;
+  discretionaryAfterLoan: number;
+  stressMarginPercent: number;
+  stressedInstalment: number;
+  stressedDiscretionaryAfterLoan: number;
+  stressPassed: boolean;
+  acceptedLowerExpenses: boolean;
+  lowerExpensesReason: string | null;
+  annexureACompleted: boolean;
+  result: AffordabilityResult;
+  overIndebtedness: TestResult;
+  reasonCodes: string | null;
+  messages: string | null;
+  latePayments: number;
+  maxDaysInArrears: number;
+  priorDefaultOrEnforcement: boolean;
   bureauScore: number | null;
-  bureauHasAdverseListing: boolean | null;
+  bureauAdverseListing: boolean | null;
   bureauReference: string | null;
-  bureauOutcome: AffordabilityOutcome | null;
-  outcomeReasons: string | null;
+  bureauIsSimulated: boolean;
+  steps: CalcStep[];
+  notes: string | null;
+}
+
+export interface RuleOutcome {
+  rule: string;
+  stage: number;
+  result: RuleResult;
+  reasonCode: string;
+  message: string;
+  hardStop: boolean;
+}
+
+export interface Decision {
+  id: number;
+  loanApplicationId: number;
+  decidedAt: string;
+  decidedBy: string;
+  isManual: boolean;
+  outcome: DecisionOutcome;
+  ruleVersion: string;
+  dominantReasonCode: string | null;
+  dominantReason: string | null;
+  canOfficerOverride: boolean;
+  reason: string | null;
+  rules: RuleOutcome[];
 }
 
 export interface DecisionRequest {
   approved: boolean;
-  reason: string | null;
-  disbursementDate: string | null;
+  reason: string;
+}
+
+export interface PricingLine {
+  number: number;
+  dueDate: string;
+  principal: number;
+  interest: number;
+  serviceFee: number;
+  insurance: number;
+  initiationFee: number;
+  vat: number;
+  fees: number;
+  total: number;
+}
+
+export interface Quotation {
+  id: number;
+  quotationNumber: string;
+  loanApplicationId: number;
+  status: QuotationStatus;
+  presentedAt: string;
+  expiresOn: string;
+  principal: number;
+  termMonths: number;
+  sizeCategory: string;
+  subSector: string;
+  isFirstLoanOfYear: boolean;
+  monthlyRatePercent: number;
+  annualEquivalentPercent: number;
+  initiationFee: number;
+  serviceFeePerMonth: number;
+  insurance: InsuranceCover;
+  insurancePremiumPerMonth: number;
+  vatOnFees: number;
+  totalInterest: number;
+  totalCostOfCredit: number;
+  totalRepayable: number;
+  firstInstalment: number;
+  schedule: PricingLine[];
+  language: string;
+  registrationNumber: string | null;
+  isTest: boolean;
+  deliveredAt: string | null;
+  deliveryProof: string | null;
+  documentText: string;
+  documentHash: string;
+}
+
+export interface QuestionView {
+  id: number;
+  text: string;
+  options: string[];
+}
+
+export interface Understanding {
+  id: number;
+  quotationId: number;
+  questions: QuestionView[];
+  completed: boolean;
+  passed: boolean | null;
+  correctCount: number;
+  questionCount: number;
+  staffCleared: boolean | null;
+  reviewNote: string | null;
+}
+
+export interface Agreement {
+  id: number;
+  agreementNumber: string;
+  loanApplicationId: number;
+  quotationId: number;
+  status: AgreementStatus;
+  language: string;
+  templateVersion: string;
+  documentText: string;
+  documentHash: string;
+  isTest: boolean;
+  signatureMethod: string | null;
+  signedAt: string | null;
+  signedBy: string | null;
+  signatureReference: string | null;
+  loanId: number | null;
+  createdAt: string;
+}
+
+export interface SignAgreementRequest {
+  method: 'AdvancedElectronic' | 'InPersonSimple';
+  location: string | null;
+  device: string | null;
 }
 
 export interface Loan {
@@ -186,15 +384,18 @@ export interface Loan {
   loanProductId: number;
   productName: string;
   principalAmount: number;
+  monthlyInterestRatePercent: number;
   annualInterestRate: number;
   termMonths: number;
   initiationFee: number;
   monthlyServiceFee: number;
+  insurancePremium: number;
   monthlyInstallment: number;
   disbursementDate: string;
   firstDueDate: string;
   maturityDate: string;
   status: LoanStatus;
+  isTest: boolean;
   outstandingPrincipal: number;
   outstandingInterest: number;
   outstandingFees: number;
@@ -218,16 +419,9 @@ export interface ScheduleRow {
   totalPaid: number;
   outstanding: number;
   status: InstallmentStatus;
-  lateFeeCharged: boolean;
   isOverdue: boolean;
   daysOverdue: number;
   lastPaidDate: string | null;
-}
-
-export interface LateFeeResult {
-  installmentsCharged: number;
-  feesCharged: number;
-  loan: Loan;
 }
 
 export interface PaymentRequest {

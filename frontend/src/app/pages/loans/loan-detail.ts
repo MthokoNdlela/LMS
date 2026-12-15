@@ -30,10 +30,11 @@ type Tab = 'schedule' | 'payments' | 'collections';
             <a [routerLink]="['/applications', l.loanApplicationId]">application</a>
           </span>
           <span class="spacer"></span>
-          @if (open() && auth.isAdmin()) {
-            <button class="btn" type="button" [disabled]="busy()" (click)="lateFees(l.id)">Assess late fees</button>
-          }
         </div>
+
+        @if (l.isTest) {
+          <div class="alert info">This is a TEST loan created in sandbox mode. No money moved and the agreement is marked TEST.</div>
+        }
 
         @if (error()) { <div class="alert error">{{ error() }}</div> }
         @if (message()) { <div class="alert success">{{ message() }}</div> }
@@ -55,9 +56,9 @@ type Tab = 'schedule' | 'payments' | 'collections';
             <dl class="details">
               <dt>Product</dt><dd>{{ l.productName }}</dd>
               <dt>Principal</dt><dd>{{ l.principalAmount | number: '1.2-2' }}</dd>
-              <dt>Interest rate</dt><dd>{{ l.annualInterestRate | number: '1.2-2' }}% per year (reducing balance)</dd>
+              <dt>Interest rate</dt><dd>{{ l.monthlyInterestRatePercent | number: '1.0-2' }}% a month <span class="muted">(about {{ l.annualInterestRate | number: '1.2-2' }}% a year, for reporting)</span></dd>
               <dt>Term</dt><dd>{{ l.termMonths }} months</dd>
-              <dt>Instalment</dt><dd>{{ l.monthlyInstallment | number: '1.2-2' }} + {{ l.monthlyServiceFee | number: '1.2-2' }} service fee</dd>
+              <dt>Instalment</dt><dd>{{ l.monthlyInstallment | number: '1.2-2' }} + {{ l.monthlyServiceFee | number: '1.2-2' }} service fee{{ l.insurancePremium > 0 ? ' + ' + (l.insurancePremium | number: '1.2-2') + ' insurance' : '' }}</dd>
               <dt>Initiation fee</dt><dd>{{ l.initiationFee | number: '1.2-2' }}</dd>
               <dt>Disbursed</dt><dd>{{ l.disbursementDate | date: 'mediumDate' }}</dd>
               <dt>First due</dt><dd>{{ l.firstDueDate | date: 'mediumDate' }}</dd>
@@ -110,7 +111,7 @@ type Tab = 'schedule' | 'payments' | 'collections';
                     <td class="nowrap">{{ r.dueDate | date: 'mediumDate' }}</td>
                     <td class="num">{{ r.principalDue | number: '1.2-2' }}</td>
                     <td class="num">{{ r.interestDue | number: '1.2-2' }}</td>
-                    <td class="num">{{ r.feesDue | number: '1.2-2' }}@if (r.lateFeeCharged) { <span class="muted" title="Includes a late fee"> *</span> }</td>
+                    <td class="num">{{ r.feesDue | number: '1.2-2' }}</td>
                     <td class="num">{{ r.totalDue | number: '1.2-2' }}</td>
                     <td class="num">{{ r.totalPaid | number: '1.2-2' }}</td>
                     <td class="num">{{ r.outstanding | number: '1.2-2' }}</td>
@@ -319,23 +320,6 @@ export class LoanDetail implements OnInit {
     }
     this.api.payment(payment.id).subscribe({
       next: (detail) => this.expanded.set(detail),
-      error: (e: unknown) => this.fail(apiError(e)),
-    });
-  }
-
-  protected lateFees(loanId: number): void {
-    this.busy.set(true);
-    this.clear();
-    this.api.assessLateFees(loanId).subscribe({
-      next: (result) => {
-        this.message.set(
-          result.installmentsCharged === 0
-            ? 'No installments are past their grace period without a late fee.'
-            : `Charged ${result.installmentsCharged} late fee(s) totalling ${result.feesCharged.toFixed(2)}.`,
-        );
-        this.busy.set(false);
-        this.reload();
-      },
       error: (e: unknown) => this.fail(apiError(e)),
     });
   }

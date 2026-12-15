@@ -19,15 +19,21 @@ public class Loan
     public int LoanProductId { get; set; }
     public LoanProduct LoanProduct { get; set; } = null!;
 
-    // Terms are copied from the product at approval so later product changes never alter an existing loan.
+    // Terms are copied from the accepted quotation so later parameter or product changes never alter an existing loan.
     public decimal PrincipalAmount { get; set; }
+    // The annual equivalent of the monthly rate, kept for reporting; the monthly rate is what is disclosed.
     public decimal AnnualInterestRate { get; set; }
+    public decimal MonthlyInterestRatePercent { get; set; }
     public int TermMonths { get; set; }
     public decimal InitiationFee { get; set; }
     public decimal MonthlyServiceFee { get; set; }
-    public decimal LateFeeAmount { get; set; }
-    public int ArrearsGraceDays { get; set; }
+    public decimal InsurancePremium { get; set; }
     public decimal MonthlyInstallment { get; set; }
+    public int? QuotationId { get; set; }
+    public int? AgreementId { get; set; }
+
+    // True while the registration gate is in sandbox mode: the loan is a test record and no money moved.
+    public bool IsTest { get; set; }
 
     public DateOnly DisbursementDate { get; set; }
     public DateOnly FirstDueDate { get; set; }

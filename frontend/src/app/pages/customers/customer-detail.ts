@@ -2,12 +2,15 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, OnInit, inject, input, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
 import { Api } from '../../core/api';
 import { AuthService } from '../../core/auth.service';
 import { apiError } from '../../core/errors';
-import { blankToNull } from '../../core/format';
-import { Customer, CustomerDocument, DOCUMENT_TYPES, Loan, LoanApplication } from '../../core/models';
+import { blankToNull, today } from '../../core/format';
+import {
+  Customer, CustomerDocument, DEBT_REVIEW_SOURCES, DEBT_REVIEW_STATUSES, DOCUMENT_TYPES, DebtReviewSource, DebtReviewStatus,
+  IdentityVerification, Loan, LoanApplication,
+} from '../../core/models';
 import { Badge } from '../../shared/badge';
 import { HumanizePipe } from '../../shared/humanize.pipe';
 
@@ -37,12 +40,84 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
             <dt>Address</dt>
             <dd>{{ c.addressLine1 }}@if (c.addressLine2) {, {{ c.addressLine2 }}}, {{ c.city }}, {{ c.postalCode }}</dd>
             <dt>Customer since</dt><dd>{{ c.createdAt | date: 'medium' }}</dd>
+            <dt>Employment</dt><dd>{{ c.employment | humanize }}{{ c.employerName ? ', ' + c.employerName : '' }}</dd>
+            <dt>Documents sent</dt><dd>{{ c.preferredLanguage.toUpperCase() }} via {{ c.preferredDelivery | humanize }}</dd>
+            <dt>Debt review</dt>
+            <dd>
+              <app-badge [value]="c.debtReviewStatus" />
+              @if (c.debtReviewDate) { <span class="muted">{{ c.debtReviewDate }} ({{ c.debtReviewSource | humanize }})</span> }
+            </dd>
           </dl>
         </div>
 
+        @if (auth.isAdmin()) {
+          <div class="card">
+            <h2>Identity verification</h2>
+            <p class="muted">Proof of identification only. We keep a copy or a check result, never the original document, a bank card or a PIN. Every view is logged.</p>
+            @if (verifications().length === 0) {
+              <div class="empty">Not verified yet. A credit officer must verify identity before an application can be approved.</div>
+            } @else {
+              <table class="table">
+                <thead><tr><th>When</th><th>Method</th><th>Result</th><th>By</th></tr></thead>
+                <tbody>
+                  @for (v of verifications(); track v.id) {
+                    <tr>
+                      <td class="nowrap">{{ v.verifiedAt | date: 'medium' }}</td>
+                      <td>{{ v.method }}<div class="muted">{{ v.notes }}</div></td>
+                      <td><app-badge [value]="v.result === 'Passed' ? 'Pass' : 'Fail'" /></td>
+                      <td>{{ v.verifiedBy }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+            @if (canVerify()) {
+              <form [formGroup]="idForm" (ngSubmit)="verifyIdentity(c.id)" class="mt">
+                <div class="form-grid">
+                  <div class="field"><label for="idMethod">Method</label><input id="idMethod" formControlName="method" placeholder="Home Affairs check, ID copy against selfie…" /></div>
+                  <div class="field">
+                    <label for="idResult">Result</label>
+                    <select id="idResult" formControlName="result"><option value="Passed">Passed</option><option value="Failed">Failed</option></select>
+                  </div>
+                  <div class="field wide"><label for="idNotes">Notes</label><input id="idNotes" formControlName="notes" /></div>
+                </div>
+                <div class="actions"><button class="btn primary" type="submit">Record verification</button></div>
+              </form>
+            }
+          </div>
+
+          <div class="card">
+            <h2>Debt review</h2>
+            <p class="muted">
+              Record a Form 17.1 or 17.2 notice from a debt counsellor, or a Form 19 clearance certificate. While the status is applied, under review or re-arranged,
+              no new loan can be approved.
+            </p>
+            @if (canVerify()) {
+              <form [formGroup]="reviewForm" (ngSubmit)="saveDebtReview(c.id)">
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="drStatus">Status</label>
+                    <select id="drStatus" formControlName="status">@for (s of debtStatuses; track s) { <option [value]="s">{{ s | humanize }}</option> }</select>
+                  </div>
+                  <div class="field">
+                    <label for="drSource">Source</label>
+                    <select id="drSource" formControlName="source">@for (s of debtSources; track s) { <option [value]="s">{{ s | humanize }}</option> }</select>
+                  </div>
+                  <div class="field"><label for="drDate">Date of the notice</label><input id="drDate" type="date" formControlName="date" /></div>
+                  <div class="field"><label for="drRef">Reference</label><input id="drRef" formControlName="reference" /></div>
+                </div>
+                <div class="actions"><button class="btn primary" type="submit">Save debt review status</button></div>
+              </form>
+            }
+          </div>
+        }
+
         <div class="card">
           <h2>Documents</h2>
-          <p class="muted">Only metadata is stored. A loan can be approved once ID, proof of address and proof of income are verified.</p>
+          <p class="muted">
+            Only metadata is stored. Approval needs a verified ID copy, proof of address, and the income evidence for the type of income
+            (three payslips, or three months of bank statements, and so on).
+          </p>
           @if (documents().length === 0) {
             <div class="empty">No documents yet.</div>
           } @else {
@@ -58,10 +133,14 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
                       <td>
                         <app-badge [value]="d.status" />
                         @if (d.reviewNotes) { <div class="muted">{{ d.reviewNotes }}</div> }
+                        @if (d.documentedMonthlyIncome) { <div class="muted">Shows R{{ d.documentedMonthlyIncome | number: '1.2-2' }} a month</div> }
                       </td>
                       <td class="nowrap">@if (d.reviewedAt) { {{ d.reviewedAt | date: 'short' }}{{ d.reviewedBy ? ' by ' + d.reviewedBy : '' }} }</td>
                       <td class="right nowrap">
-                        @if (d.status === 'Pending' && auth.isAdmin()) {
+                        @if (d.status === 'Pending' && canVerify()) {
+                          @if (isIncomeDocument(d)) {
+                            <input type="number" class="inline" style="width: 150px" placeholder="Gross income shown" [formControl]="documentedIncome" />
+                          }
                           <button class="btn sm good" type="button" (click)="review(d, 'Verified')">Verify</button>
                           <button class="btn sm danger" type="button" (click)="startReject(d)">Reject</button>
                         }
@@ -159,19 +238,43 @@ export class CustomerDetail implements OnInit {
   readonly id = input.required<string>();
 
   protected readonly documentTypes = DOCUMENT_TYPES;
+  protected readonly debtStatuses = DEBT_REVIEW_STATUSES;
+  protected readonly debtSources = DEBT_REVIEW_SOURCES;
   protected readonly customer = signal<Customer | null>(null);
   protected readonly documents = signal<CustomerDocument[]>([]);
   protected readonly applications = signal<LoanApplication[]>([]);
   protected readonly loans = signal<Loan[]>([]);
+  protected readonly verifications = signal<IdentityVerification[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly rejectingId = signal<number | null>(null);
 
-  protected readonly rejectNotes = inject(FormBuilder).nonNullable.control('');
-  protected readonly docForm = inject(FormBuilder).nonNullable.group({
+  private readonly fb = inject(FormBuilder).nonNullable;
+  protected readonly rejectNotes = this.fb.control('');
+  protected readonly documentedIncome = this.fb.control<number | null>(null);
+  protected readonly docForm = this.fb.group({
     type: ['IdDocument' as (typeof DOCUMENT_TYPES)[number], Validators.required],
     fileName: ['', Validators.required],
     storageReference: ['', Validators.required],
   });
+  protected readonly idForm = this.fb.group({
+    method: ['', Validators.required],
+    result: ['Passed' as 'Passed' | 'Failed'],
+    notes: [''],
+  });
+  protected readonly reviewForm = this.fb.group({
+    status: ['UnderReview' as DebtReviewStatus],
+    source: ['Form17Point1Notice' as DebtReviewSource],
+    date: [today(), Validators.required],
+    reference: [''],
+  });
+
+  protected canVerify(): boolean {
+    return this.auth.hasRole('Administrator', 'CreditOfficer');
+  }
+
+  protected isIncomeDocument(d: CustomerDocument): boolean {
+    return d.type === 'Payslip' || d.type === 'BankStatement' || d.type === 'ProofOfIncome' || d.type === 'FinancialStatement';
+  }
 
   ngOnInit(): void {
     const id = +this.id();
@@ -180,12 +283,41 @@ export class CustomerDetail implements OnInit {
       documents: this.api.documents(id),
       applications: this.api.applications({ customerId: id }),
       loans: this.api.loans({ customerId: id }),
+      verifications: this.auth.isAdmin() ? this.api.identityVerifications(id) : of([] as IdentityVerification[]),
     }).subscribe({
       next: (data) => {
         this.customer.set(data.customer);
         this.documents.set(data.documents);
         this.applications.set(data.applications);
         this.loans.set(data.loans);
+        this.verifications.set(data.verifications);
+      },
+      error: (e: unknown) => this.error.set(apiError(e)),
+    });
+  }
+
+  protected verifyIdentity(customerId: number): void {
+    if (this.idForm.invalid) {
+      this.error.set('Say how the identity was verified.');
+      return;
+    }
+    const v = this.idForm.getRawValue();
+    this.api.verifyIdentity(customerId, v.method.trim(), v.result, blankToNull(v.notes)).subscribe({
+      next: () => {
+        this.idForm.reset({ method: '', result: 'Passed', notes: '' });
+        this.error.set(null);
+        this.api.identityVerifications(customerId).subscribe((list) => this.verifications.set(list));
+      },
+      error: (e: unknown) => this.error.set(apiError(e)),
+    });
+  }
+
+  protected saveDebtReview(customerId: number): void {
+    const v = this.reviewForm.getRawValue();
+    this.api.setDebtReview(customerId, v.status, v.source, v.date, blankToNull(v.reference)).subscribe({
+      next: (c) => {
+        this.customer.set(c);
+        this.error.set(null);
       },
       error: (e: unknown) => this.error.set(apiError(e)),
     });
@@ -216,9 +348,11 @@ export class CustomerDetail implements OnInit {
 
   protected review(document: CustomerDocument, status: 'Verified' | 'Rejected'): void {
     const notes = status === 'Rejected' ? blankToNull(this.rejectNotes.value) : null;
-    this.api.reviewDocument(document.customerId, document.id, status, notes).subscribe({
+    const income = status === 'Verified' && this.isIncomeDocument(document) ? this.documentedIncome.value : null;
+    this.api.reviewDocument(document.customerId, document.id, status, notes, income).subscribe({
       next: () => {
         this.rejectingId.set(null);
+        this.documentedIncome.reset(null);
         this.refreshDocuments(document.customerId);
       },
       error: (e: unknown) => this.error.set(apiError(e)),

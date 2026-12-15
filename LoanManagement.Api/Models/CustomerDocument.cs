@@ -5,6 +5,9 @@ public enum DocumentType
     IdDocument,
     ProofOfAddress,
     ProofOfIncome,
+    Payslip,
+    BankStatement,
+    FinancialStatement,
     Other
 }
 
@@ -27,6 +30,9 @@ public class CustomerDocument
     public string StorageReference { get; set; } = string.Empty;
     public DocumentStatus Status { get; set; } = DocumentStatus.Pending;
     public string? ReviewNotes { get; set; }
+
+    // Gross monthly income shown by an income document, entered by the credit officer who verified it.
+    public decimal? DocumentedMonthlyIncome { get; set; }
     public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ReviewedAt { get; set; }
     public string? ReviewedBy { get; set; }

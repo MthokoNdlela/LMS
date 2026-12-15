@@ -2,6 +2,7 @@ using LoanManagement.Api.Data;
 using LoanManagement.Api.Dtos;
 using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
+using LoanManagement.Api.Services.Nca;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -74,6 +75,7 @@ public class CustomersController(AppDbContext db, IAccess access) : ApiControlle
         }
 
         if (!IsAdult(request.DateOfBirth!.Value)) return Invalid(nameof(request.DateOfBirth), "Customer must be at least 18 years old.");
+        if (IdentityProblem(request) is { } badId) return badId;
         if (await Duplicate(request, null, ct) is { } conflict) return conflict;
 
         var customer = new Customer();
@@ -96,6 +98,7 @@ public class CustomersController(AppDbContext db, IAccess access) : ApiControlle
         var customer = await db.Customers.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (customer is null) return NotFound();
         if (!IsAdult(request.DateOfBirth!.Value)) return Invalid(nameof(request.DateOfBirth), "Customer must be at least 18 years old.");
+        if (IdentityProblem(request) is { } badId) return badId;
         if (await Duplicate(request, id, ct) is { } conflict) return conflict;
 
         Apply(customer, request);
@@ -122,7 +125,26 @@ public class CustomersController(AppDbContext db, IAccess access) : ApiControlle
         return NoContent();
     }
 
-    private static bool IsAdult(DateOnly dateOfBirth) => dateOfBirth <= Today.AddYears(-18);
+    private static bool IsAdult(DateOnly dateOfBirth) => SaIdNumber.IsAdult(dateOfBirth, Today);
+
+    // A 13 digit number is validated as a South African identity number and its date of birth must match the one
+    // given; anything else is accepted as a passport number (requirement 2.1).
+    private ActionResult? IdentityProblem(CustomerRequest request)
+    {
+        var number = request.NationalIdNumber.Trim();
+        if (number.Length == 13 && number.All(char.IsAsciiDigit))
+        {
+            var info = SaIdNumber.Parse(number, Today);
+            if (!info.IsValid) return Invalid(nameof(request.NationalIdNumber), info.Error!);
+            if (info.DateOfBirth != request.DateOfBirth)
+                return Invalid(nameof(request.DateOfBirth), "The date of birth does not match the identity number.");
+        }
+        else if (number.Length < 6 || !number.All(char.IsAsciiLetterOrDigit))
+        {
+            return Invalid(nameof(request.NationalIdNumber), "Enter a 13 digit identity number or a passport number.");
+        }
+        return null;
+    }
 
     private async Task<ObjectResult?> Duplicate(CustomerRequest request, int? excludeId, CancellationToken ct)
     {
@@ -147,5 +169,9 @@ public class CustomersController(AppDbContext db, IAccess access) : ApiControlle
         c.AddressLine2 = r.AddressLine2?.Trim();
         c.City = r.City.Trim();
         c.PostalCode = r.PostalCode.Trim();
+        c.Employment = r.Employment;
+        c.EmployerName = r.EmployerName?.Trim();
+        c.PreferredLanguage = r.PreferredLanguage.Trim().ToLowerInvariant();
+        c.PreferredDelivery = r.PreferredDelivery;
     }
 }

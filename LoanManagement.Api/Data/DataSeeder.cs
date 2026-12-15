@@ -120,6 +120,14 @@ public static class DataSeeder
         yield return P("debt_intervention.income_max", "Debt intervention, maximum monthly income (not in force)", "Affordability", dec, "7500", "ZAR", "Act 7 of 2019", reported, false);
         yield return P("debt_intervention.unsecured_debt_max", "Debt intervention, maximum unsecured debt (not in force)", "Affordability", dec, "50000", "ZAR", "Act 7 of 2019", reported, false);
 
+        yield return P("policy.max_concurrent_loans", "Maximum concurrent loans per consumer", "Policy", num, "1", "loans", "Company policy", confirm, false);
+        yield return P(StressMarginPercent, "Affordability stress case: instalment increase", "Affordability", dec, "10", "%", "Company policy; Regulation 23A", confirm, false);
+        yield return P(IncomeTolerancePercent, "Tolerance between declared and documented income", "Affordability", dec, "10", "%", "Company policy; requirement 2.2", confirm, false);
+        yield return P(CreditLifeBasis, "Credit life, deferred amount basis (AtInception or FromTimeToTime)", "Insurance", text, "AtInception", null, "Credit Life Insurance Regulations 2017", confirm, false);
+        yield return P("documents.templates_approved", "Document templates approved by the compliance officer against the gazetted forms", "Documents", flag, "false", null, "Forms 20, 20.2 and 26; requirements 5.1 to 5.3", confirm);
+        yield return P("documents.offered_languages", "Official languages offered (at least two are required)", "Documents", text, "en", null, "Section 63; requirement 5.2", confirm);
+        yield return P("signing.provider_confirmed", "Advanced electronic signature provider confirmed as qualifying under the ECT Act", "Documents", flag, "false", null, "ECT Act 25 of 2002; section 2(3)", confirm);
+
         // Company policy: nothing is assumed, so production lending stays blocked until each one is set.
         yield return P("policy.auto_approval_max_amount", "Auto approval limit", "Policy", dec, null, "ZAR", "Company policy", toSet);
         yield return P("policy.score_cutoff", "Score cut-off", "Policy", num, null, "points", "Company policy", toSet);

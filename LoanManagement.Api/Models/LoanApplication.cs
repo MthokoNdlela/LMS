@@ -1,3 +1,5 @@
+using LoanManagement.Api.Services.Nca;
+
 namespace LoanManagement.Api.Models;
 
 public enum ApplicationStatus
@@ -21,13 +23,39 @@ public class LoanApplication
     public decimal RequestedAmount { get; set; }
     public int TermMonths { get; set; }
     public string? Purpose { get; set; }
+    public ApplicationChannel Channel { get; set; } = ApplicationChannel.Staff;
     public ApplicationStatus Status { get; set; } = ApplicationStatus.Draft;
     public DateTime? SubmittedAt { get; set; }
     public DateTime? DecidedAt { get; set; }
     public string? DecidedBy { get; set; }
     public string? DecisionReason { get; set; }
+    public string? DecisionReasonCode { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    // Declarations (requirements 2.1, 2.3, 2.2): the answers are kept with the version of the question text.
+    public bool? DeclaredCourtOrder { get; set; }
+    public bool? DeclaredDebtReview { get; set; }
+    public string? DeclarationVersion { get; set; }
+    public DateTime? DeclarationsAt { get; set; }
+    public DateTime? TruthConfirmedAt { get; set; }
+
+    // Financial information for the Regulation 23A assessment.
+    public IncomeType IncomeType { get; set; } = IncomeType.Salaried;
+    public decimal GrossMonthlyIncome { get; set; }
+    public string? PayPeriodIncomesJson { get; set; }
+    public decimal StatutoryDeductions { get; set; }
+    public decimal DeclaredExpenses { get; set; }
+    public decimal? DeclaredObligations { get; set; }
+    public bool HouseholdShared { get; set; }
+    public bool BusinessPurpose { get; set; }
+    public decimal? BusinessRevenueEstimate { get; set; }
+    public string? BusinessBasis { get; set; }
+
+    // Set when declared income and documented income differ by more than the tolerance.
+    public bool IncomeInconsistent { get; set; }
+
     public List<AffordabilityAssessment> Assessments { get; set; } = [];
+    public List<DecisionRecord> Decisions { get; set; } = [];
+    public List<Quotation> Quotations { get; set; } = [];
     public Loan? Loan { get; set; }
 }

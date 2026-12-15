@@ -48,6 +48,12 @@ public static class ParameterKeys
     public const string AffordabilityIncomeAveragingPeriods = "affordability.income_averaging_min_periods";
     public const string MinimumExpensesTable = "affordability.min_expenses_table";
     public const string LiveBureauRequired = "lending.live_bureau_required_before_production";
+    public const string StressMarginPercent = "affordability.stress_margin_percent";
+    public const string IncomeTolerancePercent = "affordability.income_tolerance_percent";
+    public const string PolicyAutoApprovalMax = "policy.auto_approval_max_amount";
+    public const string PolicyComprehensionPassMark = "policy.comprehension_pass_mark";
+    public const string PolicyMaxConcurrentLoans = "policy.max_concurrent_loans";
+    public const string CreditLifeBasis = "credit_life.deferred_amount_basis";
 }
 
 public class ParameterMissingException(string key, DateOnly asAt)

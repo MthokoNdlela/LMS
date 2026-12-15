@@ -8,10 +8,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LoanManagement.Api.Controllers;
 
-public record LateFeeResult(int InstallmentsCharged, decimal FeesCharged, LoanResponse Loan);
-
-// Loans are created by approving a loan application; they are never created or deleted directly.
-// Admins see every loan; an Applicant sees only their own and cannot change status or assess fees.
+// Loans are created by signing the credit agreement for an approved application; they are never created or deleted
+// directly. Staff see every loan; an Applicant sees only their own and cannot change status.
 [Route("api/[controller]")]
 public class LoansController(AppDbContext db, IAccess access) : ApiControllerBase
 {
@@ -83,40 +81,6 @@ public class LoansController(AppDbContext db, IAccess access) : ApiControllerBas
         if (await TrySave(ct) is { } conflict) return conflict;
 
         return LoanResponse.From(loan, Today);
-    }
-
-    // Adds the product's late fee to each installment that is past its grace period and still unpaid.
-    [Authorize(Roles = Roles.Servicing)]
-    [HttpPost("{id:int}/late-fees")]
-    public async Task<ActionResult<LateFeeResult>> AssessLateFees(int id, CancellationToken ct)
-    {
-        var loan = await Loans.FirstOrDefaultAsync(l => l.Id == id, ct);
-        if (loan is null) return NotFound();
-        if (loan.Status is not (LoanStatus.Active or LoanStatus.Defaulted))
-            return ConflictProblem($"Late fees cannot be assessed on a {loan.Status} loan.");
-
-        var today = Today;
-        var due = loan.LateFeeAmount <= 0m
-            ? []
-            : loan.Schedule.Where(s => !s.LateFeeCharged && s.Outstanding > 0
-                && s.DueDate.AddDays(loan.ArrearsGraceDays) < today).ToList();
-
-        foreach (var installment in due)
-        {
-            installment.FeesDue += loan.LateFeeAmount;
-            installment.LateFeeCharged = true;
-            if (installment.Status == InstallmentStatus.Paid) installment.Status = InstallmentStatus.PartiallyPaid;
-        }
-
-        var total = due.Count * loan.LateFeeAmount;
-        if (due.Count > 0)
-        {
-            LoanBalances.Refresh(loan);
-            db.Audit("Loan.LateFeesAssessed", loan, $"{due.Count} installment(s), {total:0.00} in late fees");
-            if (await TrySave(ct) is { } conflict) return conflict;
-        }
-
-        return new LateFeeResult(due.Count, total, LoanResponse.From(loan, today));
     }
 
     private async Task<ObjectResult?> TrySave(CancellationToken ct)

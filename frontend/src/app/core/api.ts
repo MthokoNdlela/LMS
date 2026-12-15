@@ -3,12 +3,12 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_URL } from './config';
 import {
-  ApplicationStatus, Assessment, AssessmentRequest, AuditChainResult, AuditLog, BusinessDayAdd, BusinessDayCount,
-  CollectionActivity, CollectionActivityRequest, Customer, CustomerDocument, CustomerRequest, DecisionRequest,
-  DocumentRequest, Holiday, LateFeeResult, LendingStatus, Loan, LoanApplication, LoanApplicationRequest, LoanProduct,
-  LoanProductRequest, LoanStatus, Obligation, ObligationRequest, ParameterOverview, ParameterProposal, Payment,
-  PaymentRequest, PromiseStatus, Registration, RegistrationUpdate, RegulatoryParameter, Role, ScheduleRow,
-  StaffUser,
+  Agreement, ApplicationStatus, AssessRequest, Assessment, AuditChainResult, AuditLog, BusinessDayAdd, BusinessDayCount,
+  CollectionActivity, CollectionActivityRequest, Customer, CustomerDocument, CustomerRequest, DebtReviewSource,
+  DebtReviewStatus, Decision, DecisionRequest, DocumentRequest, Holiday, IdentityVerification, InsuranceCover, LendingStatus,
+  Loan, LoanApplication, LoanApplicationRequest, LoanProduct, LoanProductRequest, LoanStatus, Obligation, ObligationRequest,
+  ParameterOverview, ParameterProposal, Payment, PaymentRequest, PromiseStatus, Quotation, Registration, RegistrationUpdate,
+  RegulatoryParameter, Role, ScheduleRow, SignAgreementRequest, StaffUser, Understanding,
 } from './models';
 
 type Query = Record<string, string | number | boolean | null | undefined>;
@@ -53,8 +53,10 @@ export class Api {
   addDocument(customerId: number, body: DocumentRequest): Observable<CustomerDocument> {
     return this.http.post<CustomerDocument>(this.url(`customers/${customerId}/documents`), body);
   }
-  reviewDocument(customerId: number, id: number, status: 'Verified' | 'Rejected', notes: string | null): Observable<CustomerDocument> {
-    return this.http.post<CustomerDocument>(this.url(`customers/${customerId}/documents/${id}/review`), { status, notes });
+  reviewDocument(
+    customerId: number, id: number, status: 'Verified' | 'Rejected', notes: string | null, documentedMonthlyIncome: number | null = null,
+  ): Observable<CustomerDocument> {
+    return this.http.post<CustomerDocument>(this.url(`customers/${customerId}/documents/${id}/review`), { status, notes, documentedMonthlyIncome });
   }
   deleteDocument(customerId: number, id: number): Observable<void> {
     return this.http.delete<void>(this.url(`customers/${customerId}/documents/${id}`));
@@ -87,19 +89,62 @@ export class Api {
   updateApplication(id: number, body: LoanApplicationRequest): Observable<LoanApplication> {
     return this.http.put<LoanApplication>(this.url(`loan-applications/${id}`), body);
   }
-  applicationAction(id: number, action: 'submit' | 'review' | 'withdraw'): Observable<LoanApplication> {
+  applicationAction(id: number, action: 'submit' | 'withdraw'): Observable<LoanApplication> {
     return this.http.post<LoanApplication>(this.url(`loan-applications/${id}/${action}`), {});
   }
   decideApplication(id: number, body: DecisionRequest): Observable<LoanApplication> {
     return this.http.post<LoanApplication>(this.url(`loan-applications/${id}/decision`), body);
   }
+  reassess(id: number, body: AssessRequest): Observable<LoanApplication> {
+    return this.http.post<LoanApplication>(this.url(`loan-applications/${id}/assess`), body);
+  }
 
-  // Affordability assessments
+  // Assessments and decisions (evidence)
   assessments(applicationId: number): Observable<Assessment[]> {
     return this.http.get<Assessment[]>(this.url(`loan-applications/${applicationId}/assessments`));
   }
-  createAssessment(applicationId: number, body: AssessmentRequest): Observable<Assessment> {
-    return this.http.post<Assessment>(this.url(`loan-applications/${applicationId}/assessments`), body);
+  decisions(applicationId: number): Observable<Decision[]> {
+    return this.http.get<Decision[]>(this.url(`loan-applications/${applicationId}/decisions`));
+  }
+
+  // Quotation, understanding and agreement
+  createQuotation(applicationId: number, insurance: InsuranceCover): Observable<Quotation> {
+    return this.http.post<Quotation>(this.url(`loan-applications/${applicationId}/quotation`), { insurance });
+  }
+  quotations(applicationId: number): Observable<Quotation[]> {
+    return this.http.get<Quotation[]>(this.url(`loan-applications/${applicationId}/quotations`));
+  }
+  understanding(applicationId: number): Observable<Understanding> {
+    return this.http.get<Understanding>(this.url(`loan-applications/${applicationId}/understanding`));
+  }
+  understandingStatus(applicationId: number): Observable<Understanding> {
+    return this.http.get<Understanding>(this.url(`loan-applications/${applicationId}/understanding/status`));
+  }
+  answerUnderstanding(applicationId: number, answers: number[]): Observable<Understanding> {
+    return this.http.post<Understanding>(this.url(`loan-applications/${applicationId}/understanding`), { answers });
+  }
+  reviewUnderstanding(applicationId: number, clear: boolean, note: string): Observable<Understanding> {
+    return this.http.post<Understanding>(this.url(`loan-applications/${applicationId}/understanding/review`), { clear, note });
+  }
+  createAgreement(applicationId: number): Observable<Agreement> {
+    return this.http.post<Agreement>(this.url(`loan-applications/${applicationId}/agreement`), {});
+  }
+  agreement(applicationId: number): Observable<Agreement> {
+    return this.http.get<Agreement>(this.url(`loan-applications/${applicationId}/agreement`));
+  }
+  signAgreement(applicationId: number, body: SignAgreementRequest): Observable<Loan> {
+    return this.http.post<Loan>(this.url(`loan-applications/${applicationId}/agreement/sign`), body);
+  }
+
+  // Customer compliance
+  identityVerifications(customerId: number): Observable<IdentityVerification[]> {
+    return this.http.get<IdentityVerification[]>(this.url(`customers/${customerId}/identity-verifications`));
+  }
+  verifyIdentity(customerId: number, method: string, result: 'Passed' | 'Failed', notes: string | null): Observable<IdentityVerification> {
+    return this.http.post<IdentityVerification>(this.url(`customers/${customerId}/identity-verifications`), { method, result, notes });
+  }
+  setDebtReview(customerId: number, status: DebtReviewStatus, source: DebtReviewSource, date: string, reference: string | null): Observable<Customer> {
+    return this.http.post<Customer>(this.url(`customers/${customerId}/debt-review`), { status, source, date, reference });
   }
 
   // Loans
@@ -114,9 +159,6 @@ export class Api {
   }
   setLoanStatus(id: number, status: LoanStatus, reason: string | null): Observable<Loan> {
     return this.http.post<Loan>(this.url(`loans/${id}/status`), { status, reason });
-  }
-  assessLateFees(id: number): Observable<LateFeeResult> {
-    return this.http.post<LateFeeResult>(this.url(`loans/${id}/late-fees`), {});
   }
 
   // Payments

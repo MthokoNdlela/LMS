@@ -41,6 +41,11 @@ a:hover { text-decoration: underline; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .spacer { flex: 1; }
 .grow { flex: 1; min-width: 200px; }
+.document { background: #f8faff; border: 1px solid var(--border); border-radius: 8px; padding: 14px; white-space: pre-wrap; font: 13px/1.5 Consolas, monospace; max-height: 420px; overflow: auto; }
+.question { border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; margin: 0 0 12px; }
+.question legend { font-weight: 600; padding: 0 6px; }
+.option { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
+input.inline { display: inline-block; margin-right: 6px; }
 
 /* Layout */
 .page { padding: 24px 28px; max-width: 1200px; }

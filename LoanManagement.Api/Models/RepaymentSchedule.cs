@@ -23,7 +23,6 @@ public class RepaymentSchedule
     public decimal InterestPaid { get; set; }
     public decimal FeesPaid { get; set; }
 
-    public bool LateFeeCharged { get; set; }
     public InstallmentStatus Status { get; set; } = InstallmentStatus.Pending;
     public DateOnly? LastPaidDate { get; set; }
 

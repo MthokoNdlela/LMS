@@ -1,45 +1,54 @@
+using LoanManagement.Api.Services.Nca;
+
 namespace LoanManagement.Api.Models;
 
-public enum AffordabilityOutcome
-{
-    Pass,
-    Refer,
-    Fail
-}
-
-// Inputs plus the calculated snapshot at the time of assessment. An application can be reassessed; the latest row counts.
+// One Regulation 23A assessment of one application: every input, every calculation step and the result.
+// An application can be reassessed; the latest row counts and earlier rows are kept as evidence.
 public class AffordabilityAssessment
 {
     public int Id { get; set; }
     public int LoanApplicationId { get; set; }
     public LoanApplication LoanApplication { get; set; } = null!;
 
-    public decimal GrossMonthlyIncome { get; set; }
-    public decimal NetMonthlyIncome { get; set; }
-    public decimal MonthlyExpenses { get; set; }
-    public decimal MonthlyDebtObligations { get; set; }
+    public DateTime AssessedAt { get; set; } = DateTime.UtcNow;
+    public string AssessedBy { get; set; } = "system";
+    public string RuleVersion { get; set; } = string.Empty;
 
-    public decimal ProposedInstallment { get; set; }
-    public decimal DisposableIncome { get; set; }
-    public decimal DisposableAfterLoan { get; set; }
-    public decimal DebtToIncomeRatio { get; set; }
-    public decimal MaxAffordableInstallment { get; set; }
+    public IncomeType IncomeType { get; set; }
+    public decimal GrossIncomeUsed { get; set; }
+    public decimal StatutoryDeductions { get; set; }
+    public decimal DeclaredExpenses { get; set; }
+    public decimal MinimumExpenses { get; set; }
+    public decimal ExpensesUsed { get; set; }
+    public decimal ExistingObligations { get; set; }
+    public string ObligationsSource { get; set; } = string.Empty;
+    public decimal ProposedInstalment { get; set; }
+    public decimal DiscretionaryIncome { get; set; }
+    public decimal DiscretionaryAfterLoan { get; set; }
+    public decimal StressMarginPercent { get; set; }
+    public decimal StressedInstalment { get; set; }
+    public decimal StressedDiscretionaryAfterLoan { get; set; }
+    public bool StressPassed { get; set; }
 
-    // The instalment re-calculated at the product rate plus the stress margin.
-    public decimal StressedInstallment { get; set; }
-    public decimal StressedDisposableAfterLoan { get; set; }
-    public bool? StressTestPassed { get; set; }
+    public bool AcceptedLowerExpenses { get; set; }
+    public string? LowerExpensesReason { get; set; }
+    public bool AnnexureACompleted { get; set; }
+
+    public AffordabilityResult Result { get; set; }
+    public TestResult OverIndebtedness { get; set; }
+    public string? ReasonCodes { get; set; }
+    public string? Messages { get; set; }
+
+    public int LatePayments { get; set; }
+    public int MaxDaysInArrears { get; set; }
+    public bool PriorDefaultOrEnforcement { get; set; }
 
     public int? BureauScore { get; set; }
-    public bool? BureauHasAdverseListing { get; set; }
+    public bool? BureauAdverseListing { get; set; }
     public string? BureauReference { get; set; }
-    public AffordabilityOutcome? BureauOutcome { get; set; }
+    public bool BureauIsSimulated { get; set; }
 
-    public AffordabilityOutcome Outcome { get; set; }
-    // Why the outcome is not a clean pass, one reason per failed or referred check.
-    public string? OutcomeReasons { get; set; }
-
+    public string StepsJson { get; set; } = "[]";
+    public string InputJson { get; set; } = "{}";
     public string? Notes { get; set; }
-    public DateTime AssessedAt { get; set; } = DateTime.UtcNow;
-    public string? AssessedBy { get; set; }
 }

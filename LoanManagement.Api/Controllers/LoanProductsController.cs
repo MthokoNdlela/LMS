@@ -2,6 +2,7 @@ using LoanManagement.Api.Data;
 using LoanManagement.Api.Dtos;
 using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
+using LoanManagement.Api.Services.Nca;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ namespace LoanManagement.Api.Controllers;
 // Everyone can read the active products (applicants need them to apply); only Admins can change them.
 // Applicants do not receive the internal affordability policy (stress margin and bureau thresholds).
 [Route("api/loan-products")]
-public class LoanProductsController(AppDbContext db, IAccess access) : ApiControllerBase
+public class LoanProductsController(AppDbContext db, IAccess access, IOrigination origination) : ApiControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IEnumerable<LoanProductResponse>>> GetAll([FromQuery] bool? active, CancellationToken ct)
@@ -37,6 +38,7 @@ public class LoanProductsController(AppDbContext db, IAccess access) : ApiContro
     public async Task<ActionResult<LoanProductResponse>> Create(LoanProductRequest request, CancellationToken ct)
     {
         if (await NameTaken(request.Name, null, ct)) return ConflictProblem("A product with this name already exists.");
+        if (await CapProblems(request, ct) is { } tooHigh) return tooHigh;
 
         var product = new LoanProduct();
         Apply(product, request);
@@ -55,6 +57,7 @@ public class LoanProductsController(AppDbContext db, IAccess access) : ApiContro
         var product = await db.LoanProducts.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (product is null) return NotFound();
         if (await NameTaken(request.Name, id, ct)) return ConflictProblem("A product with this name already exists.");
+        if (await CapProblems(request, ct) is { } tooHigh) return tooHigh;
 
         Apply(product, request);
         db.Audit("LoanProduct.Updated", product, product.Name);
@@ -91,21 +94,27 @@ public class LoanProductsController(AppDbContext db, IAccess access) : ApiContro
         return db.LoanProducts.AnyAsync(p => p.Name == normalized && p.Id != excludeId, ct);
     }
 
+    private async Task<ActionResult?> CapProblems(LoanProductRequest r, CancellationToken ct)
+    {
+        var rules = await origination.LoadPricingRulesAsync(Today, ct);
+        var problems = ProductCompliance.Check(
+            r.FirstLoanMonthlyRatePercent, r.SubsequentLoanMonthlyRatePercent, r.MonthlyServiceFee, r.MaxAmount, r.MaxTermMonths, rules);
+        return problems.Count == 0 ? null : Invalid("Product", string.Join(" ", problems));
+    }
+
     private static void Apply(LoanProduct p, LoanProductRequest r)
     {
         p.Name = r.Name.Trim();
         p.Description = r.Description?.Trim();
-        p.InterestMethod = r.InterestMethod;
-        p.AnnualInterestRate = r.AnnualInterestRate;
+        p.FirstLoanMonthlyRatePercent = r.FirstLoanMonthlyRatePercent;
+        p.SubsequentLoanMonthlyRatePercent = r.SubsequentLoanMonthlyRatePercent;
+        p.MonthlyServiceFee = r.MonthlyServiceFee;
+        p.CreditLifeOffered = r.CreditLifeOffered;
         p.MinAmount = r.MinAmount;
         p.MaxAmount = r.MaxAmount;
         p.MinTermMonths = r.MinTermMonths;
         p.MaxTermMonths = r.MaxTermMonths;
-        p.OriginationFeePercent = r.OriginationFeePercent;
-        p.MonthlyServiceFee = r.MonthlyServiceFee;
-        p.LateFeeAmount = r.LateFeeAmount;
-        p.ArrearsGraceDays = r.ArrearsGraceDays;
-        p.StressTestRatePoints = r.StressTestRatePoints;
+        p.StressMarginPercent = r.StressMarginPercent;
         p.BureauMinScore = r.BureauMinScore;
         p.BureauReferScore = r.BureauReferScore;
         p.IsActive = r.IsActive;

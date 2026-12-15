@@ -84,6 +84,7 @@ public class CustomerDocumentsController(AppDbContext db, ICurrentUser user, IAc
 
         document.Status = status;
         document.ReviewNotes = request.Notes?.Trim();
+        document.DocumentedMonthlyIncome = status == DocumentStatus.Verified ? request.DocumentedMonthlyIncome : null;
         document.ReviewedAt = DateTime.UtcNow;
         document.ReviewedBy = user.Username;
         db.Audit($"CustomerDocument.{status}", document, request.Notes);

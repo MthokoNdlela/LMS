@@ -12,10 +12,11 @@ public class LoanStatusRequest
 
 public record LoanResponse(
     int Id, string LoanNumber, int LoanApplicationId, int CustomerId, string CustomerName, int LoanProductId,
-    string ProductName, decimal PrincipalAmount, decimal AnnualInterestRate, int TermMonths, decimal InitiationFee,
-    decimal MonthlyServiceFee, decimal MonthlyInstallment, DateOnly DisbursementDate, DateOnly FirstDueDate,
-    DateOnly MaturityDate, LoanStatus Status, decimal OutstandingPrincipal, decimal OutstandingInterest,
-    decimal OutstandingFees, decimal TotalOutstanding, decimal ArrearsAmount, int DaysInArrears, DateTime CreatedAt)
+    string ProductName, decimal PrincipalAmount, decimal MonthlyInterestRatePercent, decimal AnnualInterestRate,
+    int TermMonths, decimal InitiationFee, decimal MonthlyServiceFee, decimal InsurancePremium, decimal MonthlyInstallment,
+    DateOnly DisbursementDate, DateOnly FirstDueDate, DateOnly MaturityDate, LoanStatus Status, bool IsTest,
+    decimal OutstandingPrincipal, decimal OutstandingInterest, decimal OutstandingFees, decimal TotalOutstanding,
+    decimal ArrearsAmount, int DaysInArrears, DateTime CreatedAt)
 {
     // Expects Customer, LoanProduct and Schedule to be loaded.
     public static LoanResponse From(Loan l, DateOnly today)
@@ -23,23 +24,23 @@ public record LoanResponse(
         var (arrears, days) = ArrearsCalculator.Calculate(l.Schedule, today);
         return new(l.Id, l.LoanNumber, l.LoanApplicationId, l.CustomerId,
             $"{l.Customer.FirstName} {l.Customer.LastName}", l.LoanProductId, l.LoanProduct.Name, l.PrincipalAmount,
-            l.AnnualInterestRate, l.TermMonths, l.InitiationFee, l.MonthlyServiceFee, l.MonthlyInstallment,
-            l.DisbursementDate, l.FirstDueDate, l.MaturityDate, l.Status, l.OutstandingPrincipal,
-            l.OutstandingInterest, l.OutstandingFees, l.TotalOutstanding, arrears, days, l.CreatedAt);
+            l.MonthlyInterestRatePercent, l.AnnualInterestRate, l.TermMonths, l.InitiationFee, l.MonthlyServiceFee,
+            l.InsurancePremium, l.MonthlyInstallment, l.DisbursementDate, l.FirstDueDate, l.MaturityDate, l.Status,
+            l.IsTest, l.OutstandingPrincipal, l.OutstandingInterest, l.OutstandingFees, l.TotalOutstanding, arrears,
+            days, l.CreatedAt);
     }
 }
 
 public record ScheduleResponse(
     int Id, int InstallmentNumber, DateOnly DueDate, decimal PrincipalDue, decimal InterestDue, decimal FeesDue,
     decimal TotalDue, decimal PrincipalPaid, decimal InterestPaid, decimal FeesPaid, decimal TotalPaid,
-    decimal Outstanding, InstallmentStatus Status, bool LateFeeCharged, bool IsOverdue, int DaysOverdue,
-    DateOnly? LastPaidDate)
+    decimal Outstanding, InstallmentStatus Status, bool IsOverdue, int DaysOverdue, DateOnly? LastPaidDate)
 {
     public static ScheduleResponse From(RepaymentSchedule s, DateOnly today)
     {
         var overdue = s.DueDate < today && s.Outstanding > 0;
         return new(s.Id, s.InstallmentNumber, s.DueDate, s.PrincipalDue, s.InterestDue, s.FeesDue, s.TotalDue,
-            s.PrincipalPaid, s.InterestPaid, s.FeesPaid, s.TotalPaid, s.Outstanding, s.Status, s.LateFeeCharged,
+            s.PrincipalPaid, s.InterestPaid, s.FeesPaid, s.TotalPaid, s.Outstanding, s.Status,
             overdue, overdue ? today.DayNumber - s.DueDate.DayNumber : 0, s.LastPaidDate);
     }
 }

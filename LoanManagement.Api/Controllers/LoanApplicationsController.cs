@@ -2,20 +2,21 @@ using LoanManagement.Api.Data;
 using LoanManagement.Api.Dtos;
 using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
+using LoanManagement.Api.Services.Nca;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace LoanManagement.Api.Controllers;
 
-// Applicants work only with their own applications (create, edit a draft, submit, withdraw).
-// Starting a review and deciding are limited to credit officers. New applications, submissions and approvals
-// are refused while the lending gate is closed (emergency stop, regulator stop, or not registered in production).
+// Applicants work only with their own applications (create, edit a draft, submit, withdraw). Submitting runs the
+// Regulation 23A assessment and the decision engine, so an application ends as approved, declined or referred to a
+// credit officer. Credit officers decide referrals; they can never override a legal hard stop.
 [Route("api/loan-applications")]
-public class LoanApplicationsController(AppDbContext db, ICurrentUser user, IAccess access, ILendingGate gate) : ApiControllerBase
+public class LoanApplicationsController(
+    AppDbContext db, ICurrentUser user, IAccess access, ILendingGate gate, IOrigination origination) : ApiControllerBase
 {
-    private static readonly DocumentType[] RequiredDocuments =
-        [DocumentType.IdDocument, DocumentType.ProofOfAddress, DocumentType.ProofOfIncome];
+    public const string DeclarationVersion = "DECL-1.0";
 
     private IQueryable<LoanApplication> Applications =>
         db.LoanApplications.Include(a => a.Customer).Include(a => a.LoanProduct).Include(a => a.Loan);
@@ -61,6 +62,7 @@ public class LoanApplicationsController(AppDbContext db, ICurrentUser user, IAcc
 
         var customer = await db.Customers.FirstOrDefaultAsync(c => c.Id == customerId, ct);
         if (customer is null) return Invalid(nameof(request.CustomerId), "Customer does not exist.");
+        if (!customer.IsNaturalPerson) return Invalid(nameof(request.CustomerId), "Only natural persons can apply.");
 
         var product = await db.LoanProducts.FirstOrDefaultAsync(p => p.Id == request.LoanProductId, ct);
         if (product is null) return Invalid(nameof(request.LoanProductId), "Loan product does not exist.");
@@ -72,13 +74,12 @@ public class LoanApplicationsController(AppDbContext db, ICurrentUser user, IAcc
             ApplicationNumber = await NumberGenerator.NextApplicationNumber(db, ct),
             Customer = customer,
             LoanProduct = product,
-            RequestedAmount = request.RequestedAmount,
-            TermMonths = request.TermMonths,
-            Purpose = request.Purpose?.Trim()
+            Channel = access.IsStaff ? ApplicationChannel.Staff : ApplicationChannel.Website
         };
+        Apply(application, request);
         db.LoanApplications.Add(application);
         db.Audit("LoanApplication.Created", application,
-            $"{application.ApplicationNumber}: {application.RequestedAmount:0.00} over {application.TermMonths} months");
+            $"{application.ApplicationNumber}: {application.RequestedAmount:0.00} over {application.TermMonths} months via {application.Channel}");
         await db.SaveChangesAsync(ct);
 
         return CreatedAtAction(nameof(Get), new { id = application.Id }, Present(application));
@@ -99,9 +100,7 @@ public class LoanApplicationsController(AppDbContext db, ICurrentUser user, IAcc
         if (CheckProductLimits(product, request.RequestedAmount, request.TermMonths) is { } invalid) return invalid;
 
         application.LoanProduct = product;
-        application.RequestedAmount = request.RequestedAmount;
-        application.TermMonths = request.TermMonths;
-        application.Purpose = request.Purpose?.Trim();
+        Apply(application, request);
         db.Audit("LoanApplication.Updated", application);
         await db.SaveChangesAsync(ct);
 
@@ -113,22 +112,65 @@ public class LoanApplicationsController(AppDbContext db, ICurrentUser user, IAcc
     {
         if (await LendingBlocked(ct) is { } blocked) return blocked;
 
-        return await Transition(id, [ApplicationStatus.Draft], ApplicationStatus.Submitted, "LoanApplication.Submitted", ct,
-            a => a.SubmittedAt = DateTime.UtcNow);
+        var application = await Applications.FirstOrDefaultAsync(a => a.Id == id, ct);
+        if (application is null || !await access.CanAccessCustomerAsync(application.CustomerId, ct)) return NotFound();
+        if (application.Status != ApplicationStatus.Draft)
+            return ConflictProblem($"Cannot submit an application that is {application.Status}.");
+
+        // The declarations and the confirmation that the information is true are required before submitting.
+        if (application.DeclaredCourtOrder is null || application.DeclaredDebtReview is null)
+            return Invalid("Declarations", "Answer the court order and debt review questions before submitting.");
+        if (application.TruthConfirmedAt is null)
+            return Invalid("TruthConfirmed", "Confirm that the information you gave is true and complete.");
+
+        application.Status = ApplicationStatus.Submitted;
+        application.SubmittedAt = DateTime.UtcNow;
+        db.Audit("LoanApplication.Submitted", application);
+
+        await origination.AssessAndDecideAsync(application, InsuranceCover.None, null, ct);
+        await db.SaveChangesAsync(ct);
+        return Present(application);
     }
 
-    [Authorize(Roles = Roles.Credit)]
-    [HttpPost("{id:int}/review")]
-    public Task<ActionResult<LoanApplicationResponse>> StartReview(int id, CancellationToken ct) =>
-        Transition(id, [ApplicationStatus.Submitted], ApplicationStatus.UnderReview, "LoanApplication.ReviewStarted", ct);
-
     [HttpPost("{id:int}/withdraw")]
-    public Task<ActionResult<LoanApplicationResponse>> Withdraw(int id, CancellationToken ct) =>
-        Transition(id, [ApplicationStatus.Draft, ApplicationStatus.Submitted, ApplicationStatus.UnderReview],
-            ApplicationStatus.Withdrawn, "LoanApplication.Withdrawn", ct);
+    public async Task<ActionResult<LoanApplicationResponse>> Withdraw(int id, CancellationToken ct)
+    {
+        var application = await Applications.FirstOrDefaultAsync(a => a.Id == id, ct);
+        if (application is null || !await access.CanAccessCustomerAsync(application.CustomerId, ct)) return NotFound();
+        if (application.Status is not (ApplicationStatus.Draft or ApplicationStatus.Submitted or ApplicationStatus.UnderReview or ApplicationStatus.Approved)
+            || application.Loan is not null)
+            return ConflictProblem($"Cannot withdraw an application that is {application.Status}.");
 
-    // Declining needs a reason. Approving requires verified documents and a passing (or referred) affordability
-    // assessment, then creates the loan and its repayment schedule in the same transaction.
+        application.Status = ApplicationStatus.Withdrawn;
+        db.Audit("LoanApplication.Withdrawn", application);
+        await db.SaveChangesAsync(ct);
+        return Present(application);
+    }
+
+    // Reruns the assessment and the decision pipeline. This is how a credit officer accepts lower declared expenses
+    // on an exceptional basis (with the Annexure A questionnaire and a reason) after documents have been verified.
+    [Authorize(Roles = Roles.Credit)]
+    [HttpPost("{id:int}/assess")]
+    public async Task<ActionResult<LoanApplicationResponse>> Assess(int id, AssessRequest request, CancellationToken ct)
+    {
+        if (await LendingBlocked(ct) is { } blocked) return blocked;
+
+        var application = await Applications.FirstOrDefaultAsync(a => a.Id == id, ct);
+        if (application is null) return NotFound();
+        if (application.Status is not (ApplicationStatus.UnderReview or ApplicationStatus.Approved) || application.Loan is not null)
+            return ConflictProblem($"An application that is {application.Status} cannot be reassessed.");
+        if (request.AcceptLowerExpenses && (!request.AnnexureACompleted || string.IsNullOrWhiteSpace(request.LowerExpensesReason)))
+            return Invalid(nameof(request.LowerExpensesReason), "Accepting lower expenses needs the Annexure A questionnaire and a reason.");
+
+        await origination.AssessAndDecideAsync(
+            application, InsuranceCover.None,
+            new AssessOptions(request.AcceptLowerExpenses, request.LowerExpensesReason?.Trim(), request.AnnexureACompleted, request.Notes?.Trim()), ct);
+        await db.SaveChangesAsync(ct);
+        return Present(application);
+    }
+
+    // A credit officer decides a referral. Declining is always allowed; approving needs a reason and is refused
+    // when any legal hard stop applies.
     [Authorize(Roles = Roles.Credit)]
     [HttpPost("{id:int}/decision")]
     public async Task<ActionResult<LoanApplicationResponse>> Decide(int id, ApplicationDecisionRequest request, CancellationToken ct)
@@ -136,96 +178,70 @@ public class LoanApplicationsController(AppDbContext db, ICurrentUser user, IAcc
         var application = await Applications.FirstOrDefaultAsync(a => a.Id == id, ct);
         if (application is null) return NotFound();
         if (application.Status != ApplicationStatus.UnderReview)
-            return ConflictProblem($"Only applications under review can be decided (current status: {application.Status}).");
+            return ConflictProblem($"Only referred applications can be decided (current status: {application.Status}).");
 
-        var reason = request.Reason?.Trim();
+        var reason = request.Reason!.Trim();
+        var latest = await db.DecisionRecords.Where(d => d.LoanApplicationId == id)
+            .OrderByDescending(d => d.DecidedAt).ThenByDescending(d => d.Id).FirstAsync(ct);
 
-        if (request.Approved != true)
+        if (request.Approved == true)
         {
-            application.Status = ApplicationStatus.Declined;
-            application.DecidedAt = DateTime.UtcNow;
-            application.DecidedBy = user.Username;
-            application.DecisionReason = reason;
-            db.Audit("LoanApplication.Declined", application, reason);
-            await db.SaveChangesAsync(ct);
-            return LoanApplicationResponse.From(application);
+            if (await LendingBlocked(ct) is { } blocked) return blocked;
+            if (!latest.CanOfficerOverride)
+                return ConflictProblem($"This referral is a legal hard stop ({latest.DominantReasonCode}) and cannot be approved.");
         }
 
-        if (await LendingBlocked(ct) is { } blocked) return blocked;
-
-        var disbursement = request.DisbursementDate ?? Today;
-        if (disbursement < Today) return Invalid(nameof(request.DisbursementDate), "Disbursement date cannot be in the past.");
-
-        var product = application.LoanProduct;
-        if (CheckProductLimits(product, application.RequestedAmount, application.TermMonths) is { } invalid) return invalid;
-
-        var verified = await db.CustomerDocuments
-            .Where(d => d.CustomerId == application.CustomerId && d.Status == DocumentStatus.Verified)
-            .Select(d => d.Type).Distinct().ToListAsync(ct);
-        var missing = RequiredDocuments.Except(verified).ToList();
-        if (missing.Count > 0)
-            return ConflictProblem($"Missing verified documents: {string.Join(", ", missing)}.");
-
-        var assessment = await db.AffordabilityAssessments
-            .Where(a => a.LoanApplicationId == id)
-            .OrderByDescending(a => a.AssessedAt).ThenByDescending(a => a.Id)
-            .FirstOrDefaultAsync(ct);
-        if (assessment is null) return ConflictProblem("An affordability assessment is required before approval.");
-        if (assessment.Outcome == AffordabilityOutcome.Fail)
-            return ConflictProblem("The latest affordability assessment failed. Decline the application or reassess.");
-        if (assessment.Outcome == AffordabilityOutcome.Refer && string.IsNullOrWhiteSpace(reason))
-            return Invalid(nameof(request.Reason), "A reason is required to approve a referred assessment.");
-
-        var loan = new Loan
+        var outcome = request.Approved == true ? DecisionOutcome.Approved : DecisionOutcome.Declined;
+        db.DecisionRecords.Add(new DecisionRecord
         {
-            LoanNumber = await NumberGenerator.NextLoanNumber(db, ct),
             LoanApplication = application,
-            CustomerId = application.CustomerId,
-            LoanProductId = product.Id,
-            PrincipalAmount = application.RequestedAmount,
-            AnnualInterestRate = product.AnnualInterestRate,
-            TermMonths = application.TermMonths,
-            InitiationFee = LoanCalculator.InitiationFee(application.RequestedAmount, product),
-            MonthlyServiceFee = product.MonthlyServiceFee,
-            LateFeeAmount = product.LateFeeAmount,
-            ArrearsGraceDays = product.ArrearsGraceDays,
-            MonthlyInstallment = LoanCalculator.MonthlyPayment(
-                application.RequestedAmount, product.AnnualInterestRate, application.TermMonths),
-            DisbursementDate = disbursement,
-            FirstDueDate = disbursement.AddMonths(1),
-            MaturityDate = disbursement.AddMonths(application.TermMonths)
-        };
-        loan.Schedule = ScheduleGenerator.Generate(loan);
-        LoanBalances.Refresh(loan);
-        db.Loans.Add(loan);
+            DecidedBy = user.Username,
+            IsManual = true,
+            Outcome = outcome,
+            RuleVersion = DecisionEngine.RuleVersion,
+            DominantReasonCode = latest.DominantReasonCode,
+            DominantReason = latest.DominantReason,
+            CanOfficerOverride = latest.CanOfficerOverride,
+            Reason = reason,
+            RulesJson = latest.RulesJson,
+            InputJson = latest.InputJson
+        });
 
-        application.Status = ApplicationStatus.Approved;
+        application.Status = outcome == DecisionOutcome.Approved ? ApplicationStatus.Approved : ApplicationStatus.Declined;
         application.DecidedAt = DateTime.UtcNow;
         application.DecidedBy = user.Username;
         application.DecisionReason = reason;
-        db.Audit("LoanApplication.Approved", application, reason);
-        db.Audit("Loan.Created", loan,
-            $"{loan.LoanNumber}: {loan.PrincipalAmount:0.00} over {loan.TermMonths} months from application {application.ApplicationNumber}");
-        await db.SaveChangesAsync(ct);
-
-        return LoanApplicationResponse.From(application);
-    }
-
-    private async Task<ActionResult<LoanApplicationResponse>> Transition(
-        int id, ApplicationStatus[] from, ApplicationStatus to, string action, CancellationToken ct,
-        Action<LoanApplication>? apply = null)
-    {
-        var application = await Applications.FirstOrDefaultAsync(a => a.Id == id, ct);
-        if (application is null || !await access.CanAccessCustomerAsync(application.CustomerId, ct)) return NotFound();
-        if (!from.Contains(application.Status))
-            return ConflictProblem($"Cannot move an application from {application.Status} to {to}.");
-
-        application.Status = to;
-        apply?.Invoke(application);
-        db.Audit(action, application);
+        db.Audit($"LoanApplication.Manual{outcome}", application, $"Overriding {latest.DominantReasonCode}", reason);
         await db.SaveChangesAsync(ct);
 
         return Present(application);
+    }
+
+    private static void Apply(LoanApplication a, LoanApplicationRequest r)
+    {
+        a.RequestedAmount = r.RequestedAmount;
+        a.TermMonths = r.TermMonths;
+        a.Purpose = r.Purpose?.Trim();
+        a.IncomeType = r.IncomeType;
+        a.GrossMonthlyIncome = r.GrossMonthlyIncome;
+        a.PayPeriodIncomesJson = r.PayPeriodIncomes is { Length: > 0 } ? EvidenceJson.Write(r.PayPeriodIncomes) : null;
+        a.StatutoryDeductions = r.StatutoryDeductions;
+        a.DeclaredExpenses = r.DeclaredExpenses;
+        a.DeclaredObligations = r.DeclaredObligations;
+        a.HouseholdShared = r.HouseholdShared;
+        a.BusinessPurpose = r.BusinessPurpose;
+        a.BusinessRevenueEstimate = r.BusinessRevenueEstimate;
+        a.BusinessBasis = r.BusinessBasis?.Trim();
+
+        if (r.DeclaredCourtOrder is not null || r.DeclaredDebtReview is not null)
+        {
+            a.DeclaredCourtOrder = r.DeclaredCourtOrder;
+            a.DeclaredDebtReview = r.DeclaredDebtReview;
+            a.DeclarationVersion = DeclarationVersion;
+            a.DeclarationsAt = DateTime.UtcNow;
+        }
+        if (r.TruthConfirmed) a.TruthConfirmedAt ??= DateTime.UtcNow;
+        else a.TruthConfirmedAt = null;
     }
 
     // Applicants see the decision and its reason, but not which staff member made it.
