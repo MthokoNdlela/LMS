@@ -60,7 +60,7 @@ public record AllocationResponse(
 public record PaymentResponse(
     int Id, int LoanId, decimal Amount, DateOnly PaymentDate, PaymentMethod Method, string? Reference,
     decimal FeesAllocated, decimal InterestAllocated, decimal PrincipalAllocated, string? ReceivedBy,
-    DateTime CreatedAt, IReadOnlyList<AllocationResponse>? Allocations)
+    DateTime CreatedAt, IReadOnlyList<AllocationResponse>? Allocations, DateTime? ReversedAt = null, string? ReversalReason = null, bool IsSettlement = false)
 {
     // Pass includeAllocations only when Allocations (and their RepaymentSchedule) are loaded.
     public static PaymentResponse From(Payment p, bool includeAllocations = false) =>
@@ -70,5 +70,6 @@ public record PaymentResponse(
                 ? p.Allocations.OrderBy(a => a.RepaymentSchedule.InstallmentNumber)
                     .Select(a => new AllocationResponse(a.RepaymentScheduleId, a.RepaymentSchedule.InstallmentNumber,
                         a.FeesAmount, a.InterestAmount, a.PrincipalAmount)).ToList()
-                : null);
+                : null,
+            p.ReversedAt, p.ReversalReason, p.IsSettlement);
 }

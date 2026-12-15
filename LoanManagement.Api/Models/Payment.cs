@@ -20,6 +20,14 @@ public class Payment
     public PaymentMethod Method { get; set; }
     public string? Reference { get; set; }
 
+    // A returned (dishonoured) or reversed payment: the allocation is undone and the schedule is replayed without it.
+    public DateTime? ReversedAt { get; set; }
+    public string? ReversalReason { get; set; }
+    public bool IsReversed => ReversedAt is not null;
+
+    // The payment that settled the loan: unearned interest and fees were removed when it was applied.
+    public bool IsSettlement { get; set; }
+
     public decimal FeesAllocated { get; set; }
     public decimal InterestAllocated { get; set; }
     public decimal PrincipalAllocated { get; set; }

@@ -38,7 +38,7 @@ public class CollectionActivitiesController(AppDbContext db, ICurrentUser user) 
     {
         var loan = await db.Loans.Include(l => l.Schedule).FirstOrDefaultAsync(l => l.Id == request.LoanId, ct);
         if (loan is null) return Invalid(nameof(request.LoanId), "Loan does not exist.");
-        if (loan.Status is not (LoanStatus.Active or LoanStatus.Defaulted))
+        if (!Services.Nca.LoanStates.AcceptsPayments(loan.Status))
             return ConflictProblem($"Collection activity cannot be logged on a {loan.Status} loan.");
 
         var type = request.ActivityType!.Value;

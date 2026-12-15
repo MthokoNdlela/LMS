@@ -68,7 +68,7 @@ public class Contracting(
             replaced = await db.Loans.Include(l => l.Schedule).FirstOrDefaultAsync(l => l.Id == replacedId, ct);
             if (replaced is null || replaced.CustomerId != customer.Id || replaced.Status != LoanStatus.Active)
                 return ServiceResult<Quotation>.Fail("The loan being replaced is no longer active.", 422);
-            settlement = SettlementCalculator.Calculate(replaced.Schedule, today);
+            settlement = SettlementCalculator.Calculate(replaced.Schedule, today, replaced.DisbursementDate);
             if (app.RequestedAmount < settlement.Value)
                 return ServiceResult<Quotation>.Fail(
                     $"The new loan of R{app.RequestedAmount:0.00} is less than the R{settlement.Value:0.00} needed to settle the loan it replaces.", 422);
@@ -490,14 +490,14 @@ public class Contracting(
     // Pays off the replaced loan with a settlement payment. Interest and fees that are not yet earned are not charged.
     private void CloseReplacedLoan(Loan replaced, Loan replacement, decimal settlementValue, DateOnly today)
     {
-        SettlementCalculator.WaiveUnearned(replaced.Schedule, today);
-        var amount = Math.Round(replaced.Schedule.Sum(s => s.Outstanding), 2);
+        SettlementCalculator.Prepare(replaced.Schedule, today, replaced.DisbursementDate);
+        var allocations = AllocationEngine.Settle(replaced.Schedule, today);
+        var amount = Math.Round(allocations.Sum(a => a.InterestAmount + a.FeesAmount + a.PrincipalAmount), 2);
         if (amount > 0m)
         {
-            var allocations = PaymentAllocator.Allocate(replaced.Schedule, amount, today);
             db.Payments.Add(new Payment
             {
-                Loan = replaced, Amount = amount, PaymentDate = today, Method = PaymentMethod.Refinance,
+                Loan = replaced, Amount = amount, PaymentDate = today, Method = PaymentMethod.Refinance, IsSettlement = true,
                 Reference = $"Settled by {replacement.LoanNumber}", ReceivedBy = user.Username,
                 FeesAllocated = allocations.Sum(a => a.FeesAmount), InterestAllocated = allocations.Sum(a => a.InterestAmount),
                 PrincipalAllocated = allocations.Sum(a => a.PrincipalAmount), Allocations = allocations
@@ -505,6 +505,7 @@ public class Contracting(
         }
         LoanBalances.Refresh(replaced);
         replaced.Status = LoanStatus.Settled;
+        replaced.ClosedOn = today;
         replacement.ReplacesLoanId = replaced.Id;
         db.Audit("Loan.SettledByReplacement", replaced, $"Settled with {amount:0.00} by new loan {replacement.LoanNumber}");
     }
@@ -541,8 +542,10 @@ public class Contracting(
             DueDate = today.AddMonths(l.Number),
             PrincipalDue = l.Principal,
             InterestDue = l.Interest,
-            FeesDue = l.Fees
+            FeesDue = l.Fees,
+            InitiationFeeShare = l.InitiationFee
         }).ToList();
+        loan.ScheduleBaseJson = ScheduleSnapshot.Write(loan.Schedule);
         LoanBalances.Refresh(loan);
         return loan;
     }

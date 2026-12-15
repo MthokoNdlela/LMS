@@ -8,10 +8,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LoanManagement.Api.Controllers;
 
-// Payments are append-only: they are allocated to the schedule when received and are never edited or deleted.
-// Only Admins record them; an Applicant can view the payments on their own loans.
+// Payments are append-only: they are allocated to the schedule when received and are never edited or deleted. A mistake
+// is corrected by reversing the payment, which keeps the original and its reversal on the record.
+// Only Finance records them; an Applicant can view the payments on their own loans.
 [Route("api/[controller]")]
-public class PaymentsController(AppDbContext db, ICurrentUser user, IAccess access) : ApiControllerBase
+public class PaymentsController(AppDbContext db, IAccess access, IPaymentService payments) : ApiControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IEnumerable<PaymentResponse>>> GetAll([FromQuery] int? loanId, CancellationToken ct)
@@ -24,8 +25,8 @@ public class PaymentsController(AppDbContext db, ICurrentUser user, IAccess acce
         }
         if (loanId is not null) query = query.Where(p => p.LoanId == loanId);
 
-        var payments = await query.OrderByDescending(p => p.PaymentDate).ThenByDescending(p => p.Id).ToListAsync(ct);
-        return Ok(payments.Select(p => Present(p)));
+        var list = await query.OrderByDescending(p => p.PaymentDate).ThenByDescending(p => p.Id).ToListAsync(ct);
+        return Ok(list.Select(p => Present(p)));
     }
 
     [HttpGet("{id:int}")]
@@ -43,59 +44,22 @@ public class PaymentsController(AppDbContext db, ICurrentUser user, IAccess acce
     [HttpPost]
     public async Task<ActionResult<PaymentResponse>> Create(PaymentRequest request, CancellationToken ct)
     {
-        var loan = await db.Loans.Include(l => l.Schedule).FirstOrDefaultAsync(l => l.Id == request.LoanId, ct);
-        if (loan is null) return Invalid(nameof(request.LoanId), "Loan does not exist.");
+        var result = await payments.RecordAsync(request.LoanId, request.Amount, request.PaymentDate ?? Today, request.Method, request.Reference, ct);
+        if (result.Value is null) return Problem(statusCode: result.Status, detail: result.Error);
 
-        if (loan.Status is not (LoanStatus.Active or LoanStatus.Defaulted))
-            return ConflictProblem($"Payments cannot be made on a {loan.Status} loan.");
+        var saved = await db.Payments.AsNoTracking().Include(p => p.Allocations).ThenInclude(a => a.RepaymentSchedule)
+            .FirstAsync(p => p.Id == result.Value.Id, ct);
+        return CreatedAtAction(nameof(Get), new { id = saved.Id }, PaymentResponse.From(saved, includeAllocations: true));
+    }
 
-        if (decimal.Round(request.Amount, 2) != request.Amount)
-            return Invalid(nameof(request.Amount), "Amount cannot have more than two decimal places.");
-
-        var paymentDate = request.PaymentDate ?? Today;
-        if (paymentDate > Today) return Invalid(nameof(request.PaymentDate), "Payment date cannot be in the future.");
-        if (paymentDate < loan.DisbursementDate)
-            return Invalid(nameof(request.PaymentDate), "Payment date cannot be before the loan was disbursed.");
-
-        var outstanding = loan.Schedule.Sum(s => s.Outstanding);
-        if (request.Amount > outstanding)
-            return Invalid(nameof(request.Amount), $"Amount exceeds the outstanding balance of {outstanding:0.00}.");
-
-        var allocations = PaymentAllocator.Allocate(loan.Schedule, request.Amount, paymentDate);
-        var payment = new Payment
-        {
-            Loan = loan,
-            Amount = request.Amount,
-            PaymentDate = paymentDate,
-            Method = request.Method,
-            Reference = request.Reference?.Trim(),
-            FeesAllocated = allocations.Sum(a => a.FeesAmount),
-            InterestAllocated = allocations.Sum(a => a.InterestAmount),
-            PrincipalAllocated = allocations.Sum(a => a.PrincipalAmount),
-            ReceivedBy = user.Username,
-            Allocations = allocations
-        };
-        db.Payments.Add(payment);
-
-        LoanBalances.Refresh(loan);
-        db.Audit("Payment.Received", payment,
-            $"Loan {loan.LoanNumber}: {payment.Amount:0.00} (fees {payment.FeesAllocated:0.00}, interest {payment.InterestAllocated:0.00}, principal {payment.PrincipalAllocated:0.00})");
-        if (loan.TotalOutstanding == 0m)
-        {
-            loan.Status = LoanStatus.Settled;
-            db.Audit("Loan.Settled", loan, $"Fully repaid by payment of {payment.Amount:0.00}");
-        }
-
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return ConflictProblem("The loan was modified by another request. Reload it and try again.");
-        }
-
-        return CreatedAtAction(nameof(Get), new { id = payment.Id }, PaymentResponse.From(payment, includeAllocations: true));
+    // For a returned debit order or a payment captured in error. The loan is recalculated without it.
+    [Authorize(Roles = Roles.FinanceTeam)]
+    [HttpPost("{id:int}/reverse")]
+    public async Task<ActionResult<PaymentResponse>> Reverse(int id, ReversePaymentRequest request, CancellationToken ct)
+    {
+        var result = await payments.ReverseAsync(id, request.Reason, ct);
+        if (result.Value is null) return Problem(statusCode: result.Status, detail: result.Error);
+        return PaymentResponse.From(result.Value);
     }
 
     // Applicants see their payments but not which staff member captured them.
@@ -104,4 +68,10 @@ public class PaymentsController(AppDbContext db, ICurrentUser user, IAccess acce
         var response = PaymentResponse.From(payment, includeAllocations);
         return access.IsStaff ? response : response with { ReceivedBy = null };
     }
+}
+
+public class ReversePaymentRequest
+{
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(500)]
+    public string Reason { get; set; } = string.Empty;
 }

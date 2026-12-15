@@ -36,6 +36,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<DeliveryRecord> DeliveryRecords => Set<DeliveryRecord>();
     public DbSet<NoticeAddress> NoticeAddresses => Set<NoticeAddress>();
     public DbSet<ReasonRequest> ReasonRequests => Set<ReasonRequest>();
+    public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
+    public DbSet<Statement> Statements => Set<Statement>();
+    public DbSet<BalanceRequest> BalanceRequests => Set<BalanceRequest>();
+    public DbSet<SettlementQuote> SettlementQuotes => Set<SettlementQuote>();
+    public DbSet<Dispute> Disputes => Set<Dispute>();
+    public DbSet<ChangeRequest> ChangeRequests => Set<ChangeRequest>();
+    public DbSet<LoanTermVersion> LoanTermVersions => Set<LoanTermVersion>();
+    public DbSet<RightsFlag> RightsFlags => Set<RightsFlag>();
+    public DbSet<AdverseActionRequest> AdverseActionRequests => Set<AdverseActionRequest>();
+    public DbSet<PaymentAuthorisation> PaymentAuthorisations => Set<PaymentAuthorisation>();
+    public DbSet<CollectionItem> CollectionItems => Set<CollectionItem>();
+    public DbSet<StaffTask> StaffTasks => Set<StaffTask>();
+    public const string StatementNumberSequence = "StatementNumberSeq";
+    public const string SettlementQuoteNumberSequence = "SettlementQuoteNumberSeq";
+    public const string DisputeNumberSequence = "DisputeNumberSeq";
     public const string QuotationNumberSequence = "QuotationNumberSeq";
     public const string AgreementNumberSequence = "AgreementNumberSeq";
 
@@ -110,6 +125,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
         if (ChangeTracker.Entries<AuditLog>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Audit log entries cannot be changed or deleted.");
 
+        // The ledger is append-only: a mistake is corrected by a reversing entry, never by editing or deleting.
+        if (ChangeTracker.Entries<LedgerEntry>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Ledger entries cannot be changed or deleted. Post a reversing entry instead.");
+
         await EnsureLoansHaveAssessmentsAsync(cancellationToken);
         EnsureNoPrincipalIncrease();
 
@@ -166,6 +185,135 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
         modelBuilder.HasSequence<int>(LoanNumberSequence);
         modelBuilder.HasSequence<int>(QuotationNumberSequence);
         modelBuilder.HasSequence<int>(AgreementNumberSequence);
+        modelBuilder.HasSequence<int>(StatementNumberSequence);
+        modelBuilder.HasSequence<int>(SettlementQuoteNumberSequence);
+        modelBuilder.HasSequence<int>(DisputeNumberSequence);
+
+        modelBuilder.Entity<LedgerEntry>(e =>
+        {
+            e.Property(x => x.PostedBy).HasMaxLength(100);
+            e.Property(x => x.Reference).HasMaxLength(200);
+            e.Property(x => x.PreviousHash).HasMaxLength(64);
+            e.Property(x => x.Hash).HasMaxLength(64);
+            e.Ignore(x => x.SignedCents);
+            e.HasIndex(x => new { x.LoanId, x.Id });
+            e.HasOne(x => x.Loan).WithMany().HasForeignKey(x => x.LoanId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Statement>(e =>
+        {
+            e.Property(x => x.StatementNumber).HasMaxLength(30);
+            e.Property(x => x.Hash).HasMaxLength(64);
+            e.Property(x => x.TemplateVersion).HasMaxLength(50);
+            e.Property(x => x.DeliveryProof).HasMaxLength(500);
+            e.HasIndex(x => x.StatementNumber).IsUnique();
+            e.HasIndex(x => new { x.LoanId, x.PeriodEnd });
+            e.HasOne(x => x.Loan).WithMany().HasForeignKey(x => x.LoanId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<BalanceRequest>(e =>
+        {
+            e.Property(x => x.CallNote).HasMaxLength(1000);
+            e.Property(x => x.DeliveryProof).HasMaxLength(500);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.HandledBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.LoanId, x.RequestedAt });
+            e.HasOne(x => x.Loan).WithMany().HasForeignKey(x => x.LoanId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SettlementQuote>(e =>
+        {
+            e.Property(x => x.QuoteNumber).HasMaxLength(30);
+            e.Property(x => x.DeliveryProof).HasMaxLength(500);
+            e.Property(x => x.Hash).HasMaxLength(64);
+            e.HasIndex(x => x.QuoteNumber).IsUnique();
+            e.HasIndex(x => new { x.LoanId, x.RequestedAt });
+            e.HasOne(x => x.Loan).WithMany().HasForeignKey(x => x.LoanId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Dispute>(e =>
+        {
+            e.Property(x => x.DisputeNumber).HasMaxLength(30);
+            e.Property(x => x.Reasons).HasMaxLength(2000);
+            e.Property(x => x.Attachments).HasMaxLength(1000);
+            e.Property(x => x.Outcome).HasMaxLength(500);
+            e.Property(x => x.ReferenceNumber).HasMaxLength(100);
+            e.Property(x => x.HandledBy).HasMaxLength(100);
+            e.Ignore(x => x.BlocksEnforcement);
+            e.HasIndex(x => x.DisputeNumber).IsUnique();
+            e.HasIndex(x => new { x.LoanId, x.Status });
+            e.HasOne(x => x.Loan).WithMany().HasForeignKey(x => x.LoanId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ChangeRequest>(e =>
+        {
+            e.Property(x => x.Description).HasMaxLength(1000);
+            e.Property(x => x.BlockedReason).HasMaxLength(500);
+            e.Property(x => x.RequestedBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.LoanId, x.Status });
+            e.HasOne(x => x.Loan).WithMany().HasForeignKey(x => x.LoanId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<LoanTermVersion>(e =>
+        {
+            e.Property(x => x.Source).HasMaxLength(100);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.CreatedBy).HasMaxLength(100);
+            e.Property(x => x.MonthlyRatePercent).HasPrecision(9, 4);
+            e.HasIndex(x => new { x.LoanId, x.Version }).IsUnique();
+            e.HasOne(x => x.Loan).WithMany().HasForeignKey(x => x.LoanId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<RightsFlag>(e =>
+        {
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.SourceType).HasMaxLength(50);
+            e.HasIndex(x => new { x.CustomerId, x.ActiveUntil });
+            e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AdverseActionRequest>(e =>
+        {
+            e.Property(x => x.Description).HasMaxLength(1000);
+            e.Property(x => x.RequestedBy).HasMaxLength(100);
+            e.Property(x => x.IndependentReason).HasMaxLength(1000);
+            e.Property(x => x.DecidedBy).HasMaxLength(100);
+            e.Property(x => x.TargetStatus).HasMaxLength(30);
+            e.HasIndex(x => new { x.Status, x.RequestedAt });
+            e.HasOne(x => x.Loan).WithMany().HasForeignKey(x => x.LoanId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PaymentAuthorisation>(e =>
+        {
+            e.Property(x => x.BankName).HasMaxLength(100);
+            e.Property(x => x.AccountHolder).HasMaxLength(200);
+            e.Property(x => x.AccountMasked).HasMaxLength(30);
+            e.Property(x => x.AccountToken).HasMaxLength(100);
+            e.Property(x => x.ConsentEvidence).HasMaxLength(500);
+            e.Property(x => x.Form27Proof).HasMaxLength(500);
+            e.Property(x => x.EndedReason).HasMaxLength(500);
+            e.HasIndex(x => new { x.LoanId, x.Status });
+            e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Loan).WithMany().HasForeignKey(x => x.LoanId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CollectionItem>(e =>
+        {
+            e.Property(x => x.AccountToken).HasMaxLength(100);
+            e.Property(x => x.BlockedReason).HasMaxLength(500);
+            e.Property(x => x.FileName).HasMaxLength(200);
+            e.HasIndex(x => x.CollectionDate);
+            e.HasOne(x => x.Authorisation).WithMany().HasForeignKey(x => x.AuthorisationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<StaffTask>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Details).HasMaxLength(2000);
+            e.Property(x => x.DoneBy).HasMaxLength(100);
+            e.Property(x => x.ApprovedBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.Done, x.DueOn });
+        });
 
         modelBuilder.Entity<Customer>(e =>
         {

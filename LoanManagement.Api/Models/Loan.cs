@@ -5,7 +5,15 @@ public enum LoanStatus
     Active,
     Settled,
     Defaulted,
-    WrittenOff
+    WrittenOff,
+    InArrears,
+    DefaultNoticeSent,
+    UnderDebtReview,
+    Restructured,
+    SuspendedByCourt,
+    InEnforcement,
+    Terminated,
+    Closed
 }
 
 public class Loan
@@ -37,6 +45,18 @@ public class Loan
 
     // True while the registration gate is in sandbox mode: the loan is a test record and no money moved.
     public bool IsTest { get; set; }
+
+    // The contractual schedule as signed (version 1 of the terms). Payments are replayed against it when a payment is
+    // reversed or back dated, so allocation and interest are always recalculated from the same starting point.
+    public string ScheduleBaseJson { get; set; } = "[]";
+
+    // Statements are monthly unless a lower frequency (never more than three months) was agreed in writing.
+    public int StatementIntervalMonths { get; set; } = 1;
+    public DateOnly? StatementFrequencyAgreedOn { get; set; }
+    public DateOnly? ClosedOn { get; set; }
+
+    // When the debt first became overdue, for prescription (7.7); set while a default episode is open.
+    public DateOnly? FirstDefaultDate { get; set; }
 
     public DateOnly DisbursementDate { get; set; }
     public DateOnly FirstDueDate { get; set; }

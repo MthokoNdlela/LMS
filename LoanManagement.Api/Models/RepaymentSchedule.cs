@@ -19,6 +19,10 @@ public class RepaymentSchedule
     public decimal PrincipalDue { get; set; }
     public decimal InterestDue { get; set; }
     public decimal FeesDue { get; set; }
+
+    // The part of FeesDue that is the one-off initiation fee, spread over the instalments. It is owed from the day the
+    // agreement is made, so it is not waived when the loan settles early.
+    public decimal InitiationFeeShare { get; set; }
     public decimal PrincipalPaid { get; set; }
     public decimal InterestPaid { get; set; }
     public decimal FeesPaid { get; set; }

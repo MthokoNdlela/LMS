@@ -107,6 +107,13 @@ public static class DataSeeder
         yield return P(EnforcementMinDaysAfterNotice, "Enforcement, minimum time after the default notice", "Deadlines", num, "10", "business days", "Section 130(1)", verified);
         yield return P(DebtReviewTerminationBusinessDays, "Debt review termination notice, minimum time after the application", "Deadlines", num, "60", "business days", "Section 86(10); amended text to be confirmed", confirm);
 
+        yield return P(ParameterKeys.OverpaymentRule, "Early payment of more than is due: ReduceTerm (last instalments first) or ReduceInstalment (next instalments first)", "Payments", text, "ReduceTerm", null, "Section 126; company policy", confirm, false);
+        yield return P(ChangeNoticeBusinessDays, "Notice before a permitted change to the agreement takes effect", "Deadlines", num, "5", "business days", "Section 104; company policy", confirm);
+        yield return P(AmendedAgreementBusinessDays, "Amended agreement delivered after an agreed change", "Deadlines", num, "20", "business days", "Section 93(2)", verified);
+        yield return P(RepeatStatementMonths, "A written balance or statement is not repeated within this time without a fee", "Deadlines", num, "3", "months", "Section 110(3)", verified, false);
+        yield return P(RecordsAfterClosureYears, "Statements remain available on request after the agreement ends", "Deadlines", num, "3", "years", "Section 110(2)", verified, false);
+        yield return P(DisputeResponseBusinessDays, "Time to answer a disputed account entry", "Deadlines", num, "10", "business days", "Section 111; company policy", confirm, false);
+
         // Records and returns
         yield return P(RecordsRetentionFloorYears, "Records retention, legal minimum", "Records", num, "3", "years", "Regulations 55 and 56; start dates to be confirmed", verified);
         yield return P(RecordsRetentionYears, "Records retention, period applied (cautious until the compliance officer sets it)", "Records", num, "5", "years", "Regulations 55 and 56; FICA; Prescription Act", confirm);

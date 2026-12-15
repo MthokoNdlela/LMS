@@ -31,6 +31,8 @@ builder.Services.AddScoped<IContracting, Contracting>();
 builder.Services.AddScoped<INumbers, SqlNumbers>();
 builder.Services.AddScoped<ITemplates, Templates>();
 builder.Services.AddScoped<IDelivery, Delivery>();
+builder.Services.AddScoped<LedgerService>();
+builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddSingleton<IMessageSender, MockMessageSender>();
 builder.Services.Configure<BureauOptions>(builder.Configuration.GetSection(BureauOptions.Section));
 builder.Services.AddSingleton<IESignatureProvider, MockESignatureProvider>();

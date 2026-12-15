@@ -52,32 +52,3 @@ public static class ReasonCatalogue
     // within each the earliest stage wins. The decision engine already returns the winner as DominantReasonCode.
     public const string PriorityRule = "Legal hard stops first, then declines before referrals, then the earliest stage.";
 }
-
-public record SettlementResult(decimal Value, decimal Principal, decimal InterestAndFeesDue, decimal UnearnedWaived);
-
-// Settlement value of a loan that is being replaced (requirement 3.8). Principal still owed, plus interest and fees on
-// instalments already due. Interest and fees on instalments not yet due are unearned and are not charged.
-public static class SettlementCalculator
-{
-    public static SettlementResult Calculate(IEnumerable<RepaymentSchedule> schedule, DateOnly today)
-    {
-        decimal principal = 0m, due = 0m, waived = 0m;
-        foreach (var s in schedule)
-        {
-            principal += s.PrincipalDue - s.PrincipalPaid;
-            if (s.DueDate <= today) due += (s.InterestDue - s.InterestPaid) + (s.FeesDue - s.FeesPaid);
-            else waived += (s.InterestDue - s.InterestPaid) + (s.FeesDue - s.FeesPaid);
-        }
-        return new(Math.Round(principal + due, 2), Math.Round(principal, 2), Math.Round(due, 2), Math.Round(waived, 2));
-    }
-
-    // Removes the unearned interest and fees so the settlement payment can clear the loan.
-    public static void WaiveUnearned(IEnumerable<RepaymentSchedule> schedule, DateOnly today)
-    {
-        foreach (var s in schedule.Where(s => s.DueDate > today))
-        {
-            s.InterestDue = s.InterestPaid;
-            s.FeesDue = s.FeesPaid;
-        }
-    }
-}

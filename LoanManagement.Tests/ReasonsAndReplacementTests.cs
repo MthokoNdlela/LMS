@@ -229,12 +229,13 @@ public class ReplacementTests
         var quote = (await h.Contracting.CreateQuotationAsync(app, InsuranceCover.None, default)).Value!;
 
         Assert.Equal(first.Id, quote.ReplacedLoanId);
-        Assert.Equal(2000m, quote.SettlementValue);
-        Assert.Equal(1000m, quote.NetProceeds);
+        // The initiation fee is owed from the day the agreement is made, so it is part of an early settlement.
+        Assert.Equal(2265m, quote.SettlementValue);
+        Assert.Equal(735m, quote.NetProceeds);
         Assert.Equal(0m, quote.InitiationFee);
         Assert.False(quote.IsFirstLoanOfYear);
         Assert.Equal(3m, quote.MonthlyRatePercent);
-        Assert.True(quote.DocumentText.Contains("Settlement of the earlier loan: R2000.00"), quote.DocumentText);
+        Assert.True(quote.DocumentText.Contains("Settlement of the earlier loan: R2265.00"), quote.DocumentText);
     }
 
     [Fact]
@@ -261,7 +262,7 @@ public class ReplacementTests
         Assert.Equal(first.Id, signed.Value!.ReplacesLoanId);
         var payment = await h.Db.Payments.SingleAsync(p => p.LoanId == first.Id);
         Assert.Equal(PaymentMethod.Refinance, payment.Method);
-        Assert.Equal(2000m, payment.Amount);
+        Assert.Equal(2265m, payment.Amount);
         Assert.Equal(3000m, signed.Value.PrincipalAmount);
     }
 

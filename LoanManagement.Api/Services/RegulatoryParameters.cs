@@ -58,6 +58,13 @@ public static class ParameterKeys
     public const string PolicyComprehensionPassMark = "policy.comprehension_pass_mark";
     public const string PolicyMaxConcurrentLoans = "policy.max_concurrent_loans";
     public const string CreditLifeBasis = "credit_life.deferred_amount_basis";
+    public const string OverpaymentRule = "payments.overpayment_rule";
+    public const string ChangeNoticeBusinessDays = "changes.notice_business_days";
+    public const string AmendedAgreementBusinessDays = "changes.amended_agreement_business_days";
+    public const string RepeatStatementMonths = "balance_statement.repeat_request_months";
+    public const string RecordsAfterClosureYears = "balance_statement.records_after_closure_years";
+    public const string DisputeResponseBusinessDays = "disputes.response_business_days";
+    public const string RightsFlagPeriodDays = "policy.rights_flag_period_days";
 }
 
 public class ParameterMissingException(string key, DateOnly asAt)
