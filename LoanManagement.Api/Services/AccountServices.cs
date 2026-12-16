@@ -15,7 +15,9 @@ public class RightsService(AppDbContext db, IRegulatoryParameters parameters, IC
     // Raising a dispute, a complaint, a debt review or a request marks the consumer so that any adverse step needs a second person.
     public async Task SetAsync(int customerId, int? loanId, string reason, string sourceType, int? sourceId, CancellationToken ct)
     {
-        var days = await parameters.GetIntAsync(ParameterKeys.RightsFlagPeriodDays, Today, ct);
+        // Raising a right must never fail because a policy value is not set yet, so an unset period falls back to 90 days.
+        var configured = (await parameters.GetAsync(ParameterKeys.RightsFlagPeriodDays, Today, ct))?.Value;
+        var days = int.TryParse(configured, out var parsed) && parsed > 0 ? parsed : 90;
         db.RightsFlags.Add(new RightsFlag
         {
             CustomerId = customerId, LoanId = loanId, Reason = reason, SourceType = sourceType, SourceId = sourceId,

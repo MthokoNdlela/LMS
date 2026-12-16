@@ -438,6 +438,7 @@ public class Contracting(
             if (!request.IsStaff) return ServiceResult<Loan>.Fail("An in person signature can only be recorded by a staff member.", 403);
             if (string.IsNullOrWhiteSpace(request.Location))
                 return ServiceResult<Loan>.Fail("Record where the consumer signed.", 422);
+            if (SigningPlaceRules.Check(request.Location) is { } placeError) return ServiceResult<Loan>.Fail(placeError, 422);
 
             reference = $"INPERSON-{Guid.NewGuid():N}"[..21];
             evidence = new

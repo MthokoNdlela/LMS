@@ -33,6 +33,19 @@ builder.Services.AddScoped<ITemplates, Templates>();
 builder.Services.AddScoped<IDelivery, Delivery>();
 builder.Services.AddScoped<LedgerService>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
+builder.Services.AddScoped<ISequences, SqlSequences>();
+builder.Services.AddScoped<RightsService>();
+builder.Services.AddScoped<StatementService>();
+builder.Services.AddScoped<DisputeService>();
+builder.Services.AddScoped<DebitOrderService>();
+builder.Services.AddScoped<ChangeService>();
+builder.Services.AddScoped<CollectionsService>();
+builder.Services.AddScoped<MarketingService>();
+builder.Services.AddScoped<RecordsService>();
+builder.Services.AddScoped<BureauService>();
+builder.Services.AddScoped<ComplaintService>();
+builder.Services.AddScoped<ComplianceMonitor>();
+builder.Services.AddSingleton<IBureauAdapter, MockBureauAdapter>();
 builder.Services.AddSingleton<IMessageSender, MockMessageSender>();
 builder.Services.Configure<BureauOptions>(builder.Configuration.GetSection(BureauOptions.Section));
 builder.Services.AddSingleton<IESignatureProvider, MockESignatureProvider>();
@@ -43,7 +56,11 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 builder.Services.AddControllers()
-    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    .AddJsonOptions(o =>
+    {
+        o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        o.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
+    });
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

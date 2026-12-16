@@ -38,6 +38,7 @@ public class LedgerEntry
 {
     public long Id { get; set; }
     public int LoanId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public Loan Loan { get; set; } = null!;
     public LedgerType Type { get; set; }
     public LedgerComponent Component { get; set; }
@@ -65,6 +66,7 @@ public class Statement
     public int Id { get; set; }
     public string StatementNumber { get; set; } = string.Empty;
     public int LoanId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public Loan Loan { get; set; } = null!;
     public DateOnly PeriodStart { get; set; }
     public DateOnly PeriodEnd { get; set; }
@@ -101,6 +103,7 @@ public class BalanceRequest
 {
     public int Id { get; set; }
     public int LoanId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public Loan Loan { get; set; } = null!;
     public DateTime RequestedAt { get; set; } = DateTime.UtcNow;
     public RequestChannel Channel { get; set; }
@@ -132,6 +135,7 @@ public class SettlementQuote
     public int Id { get; set; }
     public string QuoteNumber { get; set; } = string.Empty;
     public int LoanId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public Loan Loan { get; set; } = null!;
     public DateTime RequestedAt { get; set; } = DateTime.UtcNow;
     public DateOnly DueBy { get; set; }
@@ -164,6 +168,7 @@ public class Dispute
     public int Id { get; set; }
     public string DisputeNumber { get; set; } = string.Empty;
     public int LoanId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public Loan Loan { get; set; } = null!;
     public DateOnly ReceivedOn { get; set; }
     public RequestChannel Channel { get; set; }
@@ -219,6 +224,7 @@ public class ChangeRequest
 {
     public int Id { get; set; }
     public int LoanId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public Loan Loan { get; set; } = null!;
     public ChangeKind Kind { get; set; }
     public ChangeSubject Subject { get; set; }
@@ -244,6 +250,7 @@ public class LoanTermVersion
 {
     public int Id { get; set; }
     public int LoanId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public Loan Loan { get; set; } = null!;
     public int Version { get; set; }
     public DateOnly EffectiveFrom { get; set; }
@@ -263,6 +270,7 @@ public class RightsFlag
 {
     public int Id { get; set; }
     public int CustomerId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public Customer Customer { get; set; } = null!;
     public int? LoanId { get; set; }
     public string Reason { get; set; } = string.Empty;
@@ -296,6 +304,7 @@ public class AdverseActionRequest
 {
     public int Id { get; set; }
     public int LoanId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public Loan Loan { get; set; } = null!;
     public AdverseActionType Action { get; set; }
     public string Description { get; set; } = string.Empty;
@@ -322,8 +331,10 @@ public class PaymentAuthorisation
 {
     public int Id { get; set; }
     public int CustomerId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public Customer Customer { get; set; } = null!;
     public int LoanId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public Loan Loan { get; set; } = null!;
 
     // Only a masked reference to the named account is kept; the full number lives with the bank adapter.
@@ -351,6 +362,7 @@ public class CollectionItem
     public int Id { get; set; }
     public DateOnly CollectionDate { get; set; }
     public int AuthorisationId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public PaymentAuthorisation Authorisation { get; set; } = null!;
     public int LoanId { get; set; }
     public decimal Amount { get; set; }

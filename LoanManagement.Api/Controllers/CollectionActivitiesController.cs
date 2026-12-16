@@ -41,6 +41,11 @@ public class CollectionActivitiesController(AppDbContext db, ICurrentUser user) 
         if (!Services.Nca.LoanStates.AcceptsPayments(loan.Status))
             return ConflictProblem($"Collection activity cannot be logged on a {loan.Status} loan.");
 
+        if (loan.Status is LoanStatus.UnderDebtReview or LoanStatus.SuspendedByCourt && request.ActivityType != CollectionActivityType.Note)
+            return ConflictProblem($"Collection contact is on hold while the loan is {loan.Status}. Only notes may be added.");
+        var unsafeNote = Services.Nca.CollectionSafeguards.Scan(request.Notes) ?? Services.Nca.CollectionSafeguards.Scan(request.Outcome);
+        if (unsafeNote is not null) return Invalid(nameof(request.Notes), unsafeNote);
+
         var type = request.ActivityType!.Value;
         var isPromise = type == CollectionActivityType.PromiseToPay;
         if (isPromise && request.PromisedDate < Today)

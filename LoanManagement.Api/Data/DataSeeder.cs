@@ -114,7 +114,6 @@ public static class DataSeeder
         yield return P(RecordsAfterClosureYears, "Statements remain available on request after the agreement ends", "Deadlines", num, "3", "years", "Section 110(2)", verified, false);
         yield return P(DisputeResponseBusinessDays, "Time to answer a disputed account entry", "Deadlines", num, "10", "business days", "Section 111; company policy", confirm, false);
 
-        yield return P(RightsFlagPeriodDays, "How long a consumer who exercised a right is protected from adverse action without an independent approval", "Deadlines", num, "90", "days", "Section 106; company policy", confirm, false);
         yield return P(PrescriptionYears, "Prescription period for a loan debt", "Deadlines", num, "3", "years", "Prescription Act 68 of 1969; to be confirmed", confirm);
         yield return P(MarketingTextVersion, "Version of the marketing preference text shown to consumers", "Marketing", text, "v1", null, "Section 74 and POPIA; company policy", verified, false);
         yield return P(ComplaintResponseBusinessDays, "Time to answer a complaint", "Deadlines", num, "10", "business days", "Company policy", confirm, false);
