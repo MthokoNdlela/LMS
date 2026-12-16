@@ -72,6 +72,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public const string StatementNumberSequence = "StatementNumberSeq";
     public const string SettlementQuoteNumberSequence = "SettlementQuoteNumberSeq";
     public const string DisputeNumberSequence = "DisputeNumberSeq";
+    public const string ComplaintNumberSequence = "ComplaintNumberSeq";
     public const string QuotationNumberSequence = "QuotationNumberSeq";
     public const string AgreementNumberSequence = "AgreementNumberSeq";
 
@@ -209,6 +210,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
         modelBuilder.HasSequence<int>(StatementNumberSequence);
         modelBuilder.HasSequence<int>(SettlementQuoteNumberSequence);
         modelBuilder.HasSequence<int>(DisputeNumberSequence);
+        modelBuilder.HasSequence<int>(ComplaintNumberSequence);
 
         modelBuilder.Entity<DefaultEpisode>().HasIndex(x => new { x.LoanId, x.ClosedOn });
         modelBuilder.Entity<DefaultNotice>().HasIndex(x => x.LoanId);

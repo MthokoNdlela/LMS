@@ -114,6 +114,14 @@ public static class DataSeeder
         yield return P(RecordsAfterClosureYears, "Statements remain available on request after the agreement ends", "Deadlines", num, "3", "years", "Section 110(2)", verified, false);
         yield return P(DisputeResponseBusinessDays, "Time to answer a disputed account entry", "Deadlines", num, "10", "business days", "Section 111; company policy", confirm, false);
 
+        yield return P(RightsFlagPeriodDays, "How long a consumer who exercised a right is protected from adverse action without an independent approval", "Deadlines", num, "90", "days", "Section 106; company policy", confirm, false);
+        yield return P(PrescriptionYears, "Prescription period for a loan debt", "Deadlines", num, "3", "years", "Prescription Act 68 of 1969; to be confirmed", confirm);
+        yield return P(MarketingTextVersion, "Version of the marketing preference text shown to consumers", "Marketing", text, "v1", null, "Section 74 and POPIA; company policy", verified, false);
+        yield return P(ComplaintResponseBusinessDays, "Time to answer a complaint", "Deadlines", num, "10", "business days", "Company policy", confirm, false);
+        yield return P(AccessRequestDays, "Time to answer a request for personal information", "Deadlines", num, "30", "days", "POPIA section 23; company policy", confirm, false);
+        yield return P(PreListingNoticeBusinessDays, "Notice to the consumer before adverse information goes to a bureau", "Deadlines", num, "20", "business days", "Regulation 19(4); to be confirmed", confirm);
+        yield return P(BureauSubmitBusinessDays, "Time to send an update to the bureau", "Deadlines", num, "5", "business days", "Regulation 19; to be confirmed", confirm);
+
         // Records and returns
         yield return P(RecordsRetentionFloorYears, "Records retention, legal minimum", "Records", num, "3", "years", "Regulations 55 and 56; start dates to be confirmed", verified);
         yield return P(RecordsRetentionYears, "Records retention, period applied (cautious until the compliance officer sets it)", "Records", num, "5", "years", "Regulations 55 and 56; FICA; Prescription Act", confirm);

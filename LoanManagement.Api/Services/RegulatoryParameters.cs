@@ -65,6 +65,12 @@ public static class ParameterKeys
     public const string RecordsAfterClosureYears = "balance_statement.records_after_closure_years";
     public const string DisputeResponseBusinessDays = "disputes.response_business_days";
     public const string RightsFlagPeriodDays = "policy.rights_flag_period_days";
+    public const string PrescriptionYears = "prescription.period_years";
+    public const string MarketingTextVersion = "marketing.preference_text_version";
+    public const string ComplaintResponseBusinessDays = "complaints.response_business_days";
+    public const string AccessRequestDays = "privacy.access_request_days";
+    public const string PreListingNoticeBusinessDays = "bureau.pre_listing_notice_business_days";
+    public const string BureauSubmitBusinessDays = "bureau.submit_business_days";
 }
 
 public class ParameterMissingException(string key, DateOnly asAt)
