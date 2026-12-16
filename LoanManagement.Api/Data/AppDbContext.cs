@@ -48,6 +48,27 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<PaymentAuthorisation> PaymentAuthorisations => Set<PaymentAuthorisation>();
     public DbSet<CollectionItem> CollectionItems => Set<CollectionItem>();
     public DbSet<StaffTask> StaffTasks => Set<StaffTask>();
+    public DbSet<DefaultEpisode> DefaultEpisodes => Set<DefaultEpisode>();
+    public DbSet<DefaultNotice> DefaultNotices => Set<DefaultNotice>();
+    public DbSet<EnforcementRecord> EnforcementRecords => Set<EnforcementRecord>();
+    public DbSet<DebtReviewCase> DebtReviewCases => Set<DebtReviewCase>();
+    public DbSet<LegalOrder> LegalOrders => Set<LegalOrder>();
+    public DbSet<LoanStateChange> LoanStateChanges => Set<LoanStateChange>();
+    public DbSet<PrescriptionEvent> PrescriptionEvents => Set<PrescriptionEvent>();
+    public DbSet<MarketingPreference> MarketingPreferences => Set<MarketingPreference>();
+    public DbSet<CommunicationItem> CommunicationItems => Set<CommunicationItem>();
+    public DbSet<CommunicationSend> CommunicationSends => Set<CommunicationSend>();
+    public DbSet<LegalHold> LegalHolds => Set<LegalHold>();
+    public DbSet<DeletionRequest> DeletionRequests => Set<DeletionRequest>();
+    public DbSet<Disclosure> Disclosures => Set<Disclosure>();
+    public DbSet<ConsentRecord> ConsentRecords => Set<ConsentRecord>();
+    public DbSet<AccessRequest> AccessRequests => Set<AccessRequest>();
+    public DbSet<BureauEvent> BureauEvents => Set<BureauEvent>();
+    public DbSet<PreListingNotice> PreListingNotices => Set<PreListingNotice>();
+    public DbSet<BureauChallenge> BureauChallenges => Set<BureauChallenge>();
+    public DbSet<Complaint> Complaints => Set<Complaint>();
+    public DbSet<ComplianceException> ComplianceExceptions => Set<ComplianceException>();
+    public DbSet<ComplianceRun> ComplianceRuns => Set<ComplianceRun>();
     public const string StatementNumberSequence = "StatementNumberSeq";
     public const string SettlementQuoteNumberSequence = "SettlementQuoteNumberSeq";
     public const string DisputeNumberSequence = "DisputeNumberSeq";
@@ -188,6 +209,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
         modelBuilder.HasSequence<int>(StatementNumberSequence);
         modelBuilder.HasSequence<int>(SettlementQuoteNumberSequence);
         modelBuilder.HasSequence<int>(DisputeNumberSequence);
+
+        modelBuilder.Entity<DefaultEpisode>().HasIndex(x => new { x.LoanId, x.ClosedOn });
+        modelBuilder.Entity<DefaultNotice>().HasIndex(x => x.LoanId);
+        modelBuilder.Entity<LoanStateChange>().HasIndex(x => x.LoanId);
+        modelBuilder.Entity<MarketingPreference>().HasIndex(x => new { x.CustomerId, x.ChosenAt });
+        modelBuilder.Entity<BureauEvent>().HasIndex(x => new { x.Status, x.LoanId });
+        modelBuilder.Entity<Complaint>().HasIndex(x => x.Reference).IsUnique();
+        modelBuilder.Entity<ComplianceException>().HasIndex(x => new { x.TestId, x.Key }).IsUnique();
+        modelBuilder.Entity<ComplianceException>().Property(x => x.TestId).HasMaxLength(20);
+        modelBuilder.Entity<ComplianceException>().Property(x => x.Key).HasMaxLength(100);
+        modelBuilder.Entity<Complaint>().Property(x => x.Reference).HasMaxLength(30);
 
         modelBuilder.Entity<LedgerEntry>(e =>
         {

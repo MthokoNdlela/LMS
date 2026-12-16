@@ -24,6 +24,11 @@ public class Customer
     public DeliveryChannel PreferredDelivery { get; set; } = DeliveryChannel.Email;
 
     // Staff set these from Form 17.1, 17.2 and 19 notices; the customer's own declaration is kept on the application.
+    // How a section 129 default notice must be delivered, as the consumer stated in writing (section 129(6)).
+    public Section129Delivery Section129Delivery { get; set; } = Section129Delivery.NotSet;
+    public DateOnly? Section129PreferenceOn { get; set; }
+    public string? Section129Location { get; set; }
+
     public DebtReviewStatus DebtReviewStatus { get; set; } = DebtReviewStatus.None;
     public DateOnly? DebtReviewDate { get; set; }
     public DebtReviewSource? DebtReviewSource { get; set; }
