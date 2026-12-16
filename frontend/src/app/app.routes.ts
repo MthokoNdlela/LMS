@@ -21,6 +21,8 @@ export const routes: Routes = [
       { path: 'compliance/templates', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/templates').then((m) => m.TemplatesPage) },
       { path: 'compliance/models', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/models').then((m) => m.ModelsPage) },
       { path: 'reasons', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/reasons').then((m) => m.ReasonsPage) },
+      { path: 'collections', canActivate: [adminGuard], loadComponent: () => import('./pages/oversight/work-queues').then((m) => m.WorkQueues) },
+      { path: 'compliance/console', canActivate: [roleGuard('Administrator', 'ComplianceOfficer', 'Auditor')], loadComponent: () => import('./pages/oversight/compliance-console').then((m) => m.ComplianceConsole) },
       { path: 'admin/users', canActivate: [roleGuard('Administrator')], loadComponent: () => import('./pages/admin/users').then((m) => m.UsersPage) },
       // Applicants land here.
       { path: 'home', loadComponent: () => import('./pages/dashboard/applicant-home').then((m) => m.ApplicantHome) },
@@ -33,6 +35,7 @@ export const routes: Routes = [
       { path: 'applications/:id', loadComponent: () => import('./pages/applications/application-detail').then((m) => m.ApplicationDetail) },
       { path: 'applications/:id/edit', loadComponent: () => import('./pages/applications/application-form').then((m) => m.ApplicationForm) },
       { path: 'loans', loadComponent: () => import('./pages/loans/loan-list').then((m) => m.LoanList) },
+      { path: 'loans/:id/servicing', loadComponent: () => import('./pages/servicing/loan-servicing').then((m) => m.LoanServicing) },
       { path: 'loans/:id', loadComponent: () => import('./pages/loans/loan-detail').then((m) => m.LoanDetail) },
     ],
   },

@@ -46,6 +46,8 @@ builder.Services.AddScoped<BureauService>();
 builder.Services.AddScoped<ComplaintService>();
 builder.Services.AddScoped<ComplianceMonitor>();
 builder.Services.AddSingleton<IBureauAdapter, MockBureauAdapter>();
+builder.Services.Configure<JobOptions>(builder.Configuration.GetSection(JobOptions.Section));
+builder.Services.AddHostedService<DailyJobs>();
 builder.Services.AddSingleton<IMessageSender, MockMessageSender>();
 builder.Services.Configure<BureauOptions>(builder.Configuration.GetSection(BureauOptions.Section));
 builder.Services.AddSingleton<IESignatureProvider, MockESignatureProvider>();

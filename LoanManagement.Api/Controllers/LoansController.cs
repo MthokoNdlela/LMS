@@ -57,32 +57,24 @@ public class LoansController(AppDbContext db, IAccess access) : ApiControllerBas
         return Ok(schedule.Select(s => ScheduleResponse.From(s, today)));
     }
 
-    // Allowed: Active -> Defaulted, Defaulted -> Active, Defaulted -> WrittenOff. Settled is set by payments.
-    [Authorize(Roles = Roles.Servicing)]
+    // Every change goes through the loan state machine, which checks the role, the enforcement hold, the notice and the
+    // approvals, and writes the state history. Settled is set by payments.
+    [Authorize(Roles = Roles.Staff)]
     [HttpPost("{id:int}/status")]
-    public async Task<ActionResult<LoanResponse>> UpdateStatus(int id, LoanStatusRequest request, CancellationToken ct)
+    public async Task<ActionResult<LoanResponse>> UpdateStatus(int id, LoanStatusRequest request, [FromServices] CollectionsService collections, CancellationToken ct)
     {
-        var loan = await Loans.FirstOrDefaultAsync(l => l.Id == id, ct);
-        if (loan is null) return NotFound();
+        if (!await db.Loans.AnyAsync(l => l.Id == id, ct)) return NotFound();
 
         var target = request.Status!.Value;
-        var allowed = (loan.Status, target) is
-            (LoanStatus.Active, LoanStatus.Defaulted) or
-            (LoanStatus.Defaulted, LoanStatus.Active) or
-            (LoanStatus.Defaulted, LoanStatus.WrittenOff);
-        if (!allowed) return ConflictProblem($"Cannot change loan status from {loan.Status} to {target}.");
+        if (string.IsNullOrWhiteSpace(request.Reason))
+            return Invalid(nameof(request.Reason), $"A reason is required to change a loan to {target}.");
 
-        if (target is LoanStatus.Defaulted or LoanStatus.WrittenOff && string.IsNullOrWhiteSpace(request.Reason))
-            return Invalid(nameof(request.Reason), $"A reason is required to mark a loan as {target}.");
+        var moved = await collections.TransitionAsync(id, target, request.Reason, null, access.IsInRole(Roles.ComplianceOfficer), false, ct);
+        if (!moved.Ok) return Problem(statusCode: moved.Status, detail: moved.Error);
 
-        var previous = loan.Status;
-        loan.Status = target;
-        db.Audit("Loan.StatusChanged", loan, $"{previous} -> {target}. {request.Reason}".Trim());
-        if (await TrySave(ct) is { } conflict) return conflict;
-
+        var loan = await Loans.AsNoTracking().FirstAsync(l => l.Id == id, ct);
         return LoanResponse.From(loan, Today);
     }
-
     private async Task<ObjectResult?> TrySave(CancellationToken ct)
     {
         try

@@ -7,6 +7,9 @@ const TONES: Record<string, string> = {
   Pending: 'warn', Submitted: 'warn', UnderReview: 'warn', Refer: 'warn', PartiallyPaid: 'warn', Open: 'warn',
   Sandbox: 'warn', Applied: 'warn', PendingApproval: 'warn', Confirm: 'warn', ToConfirm: 'warn',
   Declined: 'bad', Rejected: 'bad', Fail: 'bad', Defaulted: 'bad', WrittenOff: 'bad', Broken: 'bad',
+  InArrears: 'warn', DefaultNoticeSent: 'warn', UnderDebtReview: 'warn', Restructured: 'warn', SuspendedByCourt: 'warn',
+  InEnforcement: 'bad', Terminated: 'bad', Escalated: 'bad', Prescribed: 'bad', Approaching: 'warn', Running: 'neutral',
+  Delivered: 'good', Honoured: 'good', Resolved: 'good', Executed: 'good', Upheld: 'good', Cleared: 'good',
   Blocked: 'bad', NotApplied: 'bad', StoppedByRegulator: 'bad', ToBeSet: 'bad',
 };
 

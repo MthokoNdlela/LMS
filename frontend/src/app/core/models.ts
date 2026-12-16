@@ -1,5 +1,7 @@
 export type ApplicationStatus = 'Draft' | 'Submitted' | 'UnderReview' | 'Approved' | 'Declined' | 'Withdrawn';
-export type LoanStatus = 'Active' | 'Settled' | 'Defaulted' | 'WrittenOff';
+export type LoanStatus =
+  | 'Active' | 'Settled' | 'Defaulted' | 'WrittenOff' | 'InArrears' | 'DefaultNoticeSent' | 'UnderDebtReview' | 'Restructured'
+  | 'SuspendedByCourt' | 'InEnforcement' | 'Terminated' | 'Closed';
 export type DocumentType = 'IdDocument' | 'ProofOfAddress' | 'ProofOfIncome' | 'Payslip' | 'BankStatement' | 'FinancialStatement' | 'Other';
 export type DocumentStatus = 'Pending' | 'Verified' | 'Rejected';
 export type AffordabilityOutcome = 'Pass' | 'Refer' | 'Fail';
@@ -838,3 +840,81 @@ export interface Settlement {
   interestAndFeesDue: number;
   unearnedWaived: number;
 }
+
+// ---- Modules 6 to 9 ----
+
+export interface LedgerEntryView {
+  id: number; type: string; component: string; direction: string; amountCents: number; valueDate: string;
+  postingDate: string; reference: string; reversesEntryId: number | null; hash: string;
+}
+export interface LedgerView { balanceCents: number; firstBrokenEntry: number | null; entries: LedgerEntryView[] }
+export interface StatementSummary {
+  id: number; statementNumber: string; periodStart: string; periodEnd: string; openingCents: number; closingCents: number;
+  arrearsAmount: number; isDuplicate: boolean; deliveredAt: string | null; deliveredVia: string | null;
+}
+export interface StatementDetail extends StatementSummary { text: string; hash: string }
+export interface BalanceRequestView {
+  id: number; requestedAt: string; channel: string; dueOn: string; status: string; oral: boolean; text: string | null; note: string | null;
+}
+export interface SettlementQuoteView {
+  id: number; quoteNumber: string; settlementDate: string; dueBy: string; totalCents: number; principalCents: number;
+  interestCents: number; feesCents: number; status: string; deliveredAt: string | null; validUntil: string | null; text: string;
+}
+export interface DisputeView {
+  id: number; disputeNumber: string; loanId: number; receivedOn: string; reasons: string; disputedAmount: number; status: string;
+  responseDue: string; answeredAt: string | null; responseText: string | null; outcome: string | null; referenceNumber: string | null;
+}
+export interface AuthorisationView {
+  id: number; bankName: string; accountHolder: string; accountMasked: string; maxAmount: number; formulaIsAmountDue: boolean;
+  permittedDays: string; reducedToWritingOn: string | null; form27SentAt: string | null; status: string;
+}
+export interface ChangeView {
+  id: number; kind: string; subject: string; description: string; oldValue: number | null; newValue: number | null; status: string;
+  blockedReason: string | null; earliestEffective: string | null; effectiveOn: string | null; amendedAgreementDueBy: string | null;
+}
+export interface TermVersionView { version: number; effectiveFrom: string; source: string; monthlyRatePercent: number; monthlyServiceFee: number; termMonths: number }
+export interface DefaultNoticeView {
+  id: number; createdAt: string; method: string; address: string; trackingReference: string | null; postalConfirmation: string | null;
+  recipientName: string | null; recipientMark: string | null; deliveredOn: string | null; response: string; text: string;
+}
+export interface EligibilityView { eligible: boolean; reasons: string[]; businessDaysInDefault: number; businessDaysSinceNotice: number | null }
+export interface StateChangeView { id: number; from: string; to: string; actor: string; reason: string | null; at: string }
+export interface PrescriptionInfo {
+  view: { debtDue: string | null; date: string | null; status: string; years: number };
+  events: { id: number; type: string; date: string; note: string | null }[];
+}
+export interface EpisodeView {
+  id: number; loanId: number; startDate: string; arrearsAmount: number; businessDaysInDefault: number; calendarDaysInDefault: number;
+  bucket: string; underRearrangement: boolean; closedOn: string | null;
+}
+export interface AgingRow { bucket: string; count: number; arrears: number }
+export interface AdverseActionView {
+  id: number; loanId: number; action: string; description: string; status: string; requestedBy: string; requestedAt: string;
+  independentReason: string | null; decidedBy: string | null;
+}
+export interface StaffTaskView { id: number; kind: string; loanId: number | null; title: string; details: string | null; amount: number | null; dueOn: string; done: boolean }
+export interface LegalOrderView {
+  id: number; loanId: number; type: string; orderDate: string; effectiveFrom: string; effectiveTo: string | null; copyReference: string;
+  status: string; recordedBy: string; approvedBy: string | null;
+}
+export interface DebtReviewView {
+  id: number; customerId: number; applicationDate: string; counsellorName: string; status: string; outcome: string;
+  terminationDecisionDue: string; terminationNoticeOn: string | null;
+}
+export interface MetricView { key: string; label: string; value: number; definition: string }
+export interface DashboardView { metrics: MetricView[]; aging: Record<string, number> }
+export interface ExceptionView {
+  id: number; testId: string; loanId: number | null; severity: string; ncaSection: string; description: string; recommendedAction: string;
+  owner: string; status: string; detectedOn: string; dueOn: string; escalated: boolean; resolvedOn: string | null;
+}
+export interface ComplianceRunView { id: number; runAt: string; runBy: string; testsRun: number; findings: number; critical: number; high: number; medium: number; low: number; openExceptions: number }
+export interface ComplianceTestView { id: string; name: string; section: string }
+export interface ComplaintView {
+  id: number; reference: string; customerId: number; category: string; description: string; receivedOn: string; responseDue: string;
+  status: string; route: string; routeReference: string | null; escalated: boolean; outcome: string | null; rootCause: string | null;
+}
+export interface CommunicationView { id: number; kind: string; title: string; body: string; channel: string; status: string; author: string; approvedBy: string | null }
+export interface BureauEventView { id: number; loanId: number; type: string; occurredOn: string; status: string; mustBeSentBy: string | null; heldUntil: string | null; heldReason: string | null; reference: string | null }
+export interface BureauChallengeView { id: number; loanId: number; description: string; raisedOn: string; outcome: string; doNotReport: boolean }
+export interface LegalHoldView { id: number; customerId: number | null; loanId: number | null; reason: string; placedBy: string; placedAt: string; releasedAt: string | null }
+export interface DeletionView { id: number; customerId: number; reason: string; retentionEndsOn: string; status: string; requestedBy: string; certificateHash: string | null }

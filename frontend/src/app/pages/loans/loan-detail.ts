@@ -30,6 +30,7 @@ type Tab = 'schedule' | 'payments' | 'collections';
             <a [routerLink]="['/applications', l.loanApplicationId]">application</a>
           </span>
           <span class="spacer"></span>
+          <a class="btn primary" [routerLink]="['/loans', l.id, 'servicing']">Ledger, statements and collections</a>
           @if (open()) {
             <a class="btn" routerLink="/applications/new" [queryParams]="{ customerId: l.customerId, replacesLoanId: l.id }">Top up or refinance</a>
           }

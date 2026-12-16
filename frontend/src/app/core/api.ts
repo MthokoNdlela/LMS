@@ -346,4 +346,14 @@ export class Api {
   changeUserRole(id: number, role: Role): Observable<StaffUser> {
     return this.http.put<StaffUser>(this.url(`users/${id}/role`), { role });
   }
-}
+
+  // Modules 6 to 9 share these; each page keeps its own typed calls.
+  getJson<T>(path: string, query: Query = {}): Observable<T> {
+    return this.http.get<T>(this.url(path), { params: this.params(query) });
+  }
+  postJson<T>(path: string, body: unknown = {}): Observable<T> {
+    return this.http.post<T>(this.url(path), body);
+  }
+  putJson<T>(path: string, body: unknown = {}): Observable<T> {
+    return this.http.put<T>(this.url(path), body);
+  }}

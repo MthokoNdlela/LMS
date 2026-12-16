@@ -19,6 +19,7 @@ import { humanize } from '../core/format';
             <a routerLink="/customers" routerLinkActive="active">Customers</a>
             <a routerLink="/applications" routerLinkActive="active">Applications</a>
             <a routerLink="/loans" routerLinkActive="active">Loans</a>
+            <a routerLink="/collections" routerLinkActive="active">Collections and legal</a>
             <a routerLink="/reasons" routerLinkActive="active">Requests for reasons</a>
             <a routerLink="/products" routerLinkActive="active">Loan products</a>
             <div class="nav-heading">Compliance</div>
@@ -28,6 +29,7 @@ import { humanize } from '../core/format';
             <a routerLink="/compliance/models" routerLinkActive="active">Scoring models</a>
             <a routerLink="/compliance/calendar" routerLinkActive="active">Calendar &amp; business days</a>
             @if (auth.canViewAudit()) {
+              <a routerLink="/compliance/console" routerLinkActive="active">Compliance console</a>
               <a routerLink="/audit" routerLinkActive="active">Audit log</a>
             }
             @if (auth.isAdministrator()) {
