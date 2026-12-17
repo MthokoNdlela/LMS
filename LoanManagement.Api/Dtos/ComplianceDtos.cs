@@ -132,16 +132,29 @@ public record BusinessDayAddResult(DateOnly From, int Days, DateOnly Result);
 
 // ---- Users and roles (9.2) ----
 
-public record UserResponse(int Id, string Username, string Role, int? CustomerId, DateTime CreatedAt);
+public record UserResponse(
+    int Id, string Username, string Role, int? CustomerId, DateTime CreatedAt,
+    DateTime? AccessExpiresAt = null, string? AccessReason = null, bool AccessEnded = false);
 
 public class CreateStaffRequest
 {
     [Required, StringLength(100, MinimumLength = 3)] public string Username { get; set; } = string.Empty;
     [Required, StringLength(128, MinimumLength = 8)] public string Password { get; set; } = string.Empty;
     [Required] public UserRole? Role { get; set; }
+
+    // Required for an Auditor. Other staff may have one too, for temporary access.
+    public DateTime? AccessExpiresAt { get; set; }
+    [StringLength(500)] public string? AccessReason { get; set; }
 }
 
 public class ChangeRoleRequest
 {
     [Required] public UserRole? Role { get; set; }
+}
+
+public class SetAccessRequest
+{
+    // Leave empty to remove the limit (not allowed for an Auditor).
+    public DateTime? AccessExpiresAt { get; set; }
+    [Required, StringLength(500)] public string Reason { get; set; } = string.Empty;
 }

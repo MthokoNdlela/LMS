@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using LoanManagement.Api.Models;
+using LoanManagement.Api.Services.Nca;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
@@ -23,7 +24,8 @@ public class TokenService(IOptions<JwtOptions> options)
 
     public (string Token, DateTime ExpiresAt) CreateToken(AppUser user)
     {
-        var expires = DateTime.UtcNow.AddMinutes(_options.ExpiryMinutes);
+        // A token never outlives the account's access period, so an auditor's token stops working on the end date.
+        var expires = AuditorAccess.CapExpiry(DateTime.UtcNow.AddMinutes(_options.ExpiryMinutes), user.AccessExpiresAt);
         var credentials = new SigningCredentials(
             new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.Key)), SecurityAlgorithms.HmacSha256);
 

@@ -321,3 +321,47 @@ public class ComplianceRun
     public int Low { get; set; }
     public int OpenExceptions { get; set; }
 }
+
+// ---- Inspection and evidence (9.7) ----
+
+// Every export or bulk report of personal data, with the purpose the person gave. Never edited or deleted.
+public class ExportRecord
+{
+    public int Id { get; set; }
+    public string Kind { get; set; } = string.Empty;
+    public string Purpose { get; set; } = string.Empty;
+    public string Scope { get; set; } = string.Empty;
+    public int RowCount { get; set; }
+    public string ContentHash { get; set; } = string.Empty;
+    public string ExportedBy { get; set; } = string.Empty;
+    public int? ExportedByUserId { get; set; }
+    public DateTime At { get; set; } = DateTime.UtcNow;
+}
+
+// The certificate of registration (section 52(1)). Uploads are kept: the current certificate is the latest one.
+public class RegistrationCertificate
+{
+    public int Id { get; set; }
+    public string RegistrationNumber { get; set; } = string.Empty;
+    public string FileName { get; set; } = string.Empty;
+    public string ContentType { get; set; } = string.Empty;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public byte[] Content { get; set; } = [];
+    public long SizeBytes { get; set; }
+    public string ContentHash { get; set; } = string.Empty;
+    public string UploadedBy { get; set; } = string.Empty;
+    public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
+}
+
+// A place from which the company conducts its registered activities. The certificate must be displayed at each one.
+public class Premises
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
+    public bool IsActive { get; set; } = true;
+    public DateOnly? DisplayConfirmedOn { get; set; }
+    public string? DisplayConfirmedBy { get; set; }
+    public int? CertificateId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}

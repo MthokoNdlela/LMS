@@ -307,8 +307,23 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
                         <span class="hint">A tick box or a typed name cannot sign this agreement.</span>
                       </div>
                       @if (signForm.value.method === 'InPersonSimple') {
-                        <div class="field"><label for="loc">Where are you signing?</label><input id="loc" formControlName="location" /></div>
+                        <div class="field">
+                          <label for="place">Place of signing</label>
+                          <select id="place" formControlName="place">
+                            <option value="Branch">Branch or office</option>
+                            <option value="PrivateDwelling">Consumer's home (private dwelling)</option>
+                            <option value="Workplace">Consumer's workplace</option>
+                          </select>
+                        </div>
+                        <div class="field"><label for="loc">Address or name of the place</label><input id="loc" formControlName="location" /></div>
                         <div class="field"><label for="dev">Device</label><input id="dev" formControlName="device" /></div>
+                        @if (signForm.value.place !== 'Branch') {
+                          <div class="field wide">
+                            <label for="exc">Why signing here is allowed</label>
+                            <input id="exc" formControlName="exception" placeholder="For example: the consumer asked for this visit on 2 March" />
+                            <span class="hint">An agreement cannot be concluded at a home or workplace unless the visit was arranged by the consumer or another exception in the Act applies. This is kept with the agreement.</span>
+                          </div>
+                        }
                       }
                     </div>
                     <div class="actions"><button class="btn primary" type="button" [disabled]="busy()" (click)="sign(a.id)">Sign and take the loan</button></div>
@@ -398,8 +413,10 @@ export class ApplicationDetail implements OnInit {
   protected readonly understandingForm = this.fb.group({ note: ['', Validators.required] });
   protected readonly signForm = this.fb.group({
     method: ['AdvancedElectronic' as 'AdvancedElectronic' | 'InPersonSimple'],
+    place: ['Branch' as 'Branch' | 'PrivateDwelling' | 'Workplace'],
     location: [''],
     device: [''],
+    exception: [''],
   });
 
   ngOnInit(): void {
@@ -506,11 +523,14 @@ export class ApplicationDetail implements OnInit {
 
   protected sign(id: number): void {
     const v = this.signForm.getRawValue();
+    const inPerson = v.method === 'InPersonSimple';
     this.run(
       this.api.signAgreement(id, {
         method: v.method,
-        location: v.method === 'InPersonSimple' ? blankToNull(v.location) : null,
+        location: inPerson ? blankToNull(v.location) : null,
         device: blankToNull(v.device) ?? navigator.userAgent.slice(0, 190),
+        place: inPerson ? v.place : 'Remote',
+        privateDwellingException: inPerson && v.place !== 'Branch' ? blankToNull(v.exception) : null,
       }),
       'Signed. Your loan has been created.',
     );

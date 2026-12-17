@@ -2,6 +2,7 @@ using LoanManagement.Api.Data;
 using LoanManagement.Api.Dtos;
 using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
+using LoanManagement.Api.Services.Nca;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -41,6 +42,21 @@ public class AuthController(AppDbContext db, TokenService tokens) : ControllerBa
         var valid = user is not null &&
             _hasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) != PasswordVerificationResult.Failed;
         if (!valid) return Unauthorized(new ProblemDetails { Status = 401, Detail = "Invalid username or password." });
+        if (AuditorAccess.Check(user!.AccessExpiresAt, DateTime.UtcNow) is { } ended)
+        {
+            if (user.Role == UserRole.Auditor)
+            {
+                db.Audit("Auditor.SignInRefused", user, $"{user.Username}: {ended}");
+                await db.SaveChangesAsync(ct);
+            }
+            return Unauthorized(new ProblemDetails { Status = 401, Detail = ended });
+        }
+
+        if (user.Role == UserRole.Auditor)
+        {
+            db.Audit("Auditor.SignedIn", user, $"{user.Username}; access ends {user.AccessExpiresAt:yyyy-MM-dd HH:mm} UTC");
+            await db.SaveChangesAsync(ct);
+        }
 
         var (token, expires) = tokens.CreateToken(user!);
         return new AuthResponse(token, expires, user!.Username, user.Role.ToString());

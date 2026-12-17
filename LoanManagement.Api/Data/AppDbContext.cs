@@ -69,6 +69,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<Complaint> Complaints => Set<Complaint>();
     public DbSet<ComplianceException> ComplianceExceptions => Set<ComplianceException>();
     public DbSet<ComplianceRun> ComplianceRuns => Set<ComplianceRun>();
+    public DbSet<ExportRecord> ExportRecords => Set<ExportRecord>();
+    public DbSet<RegistrationCertificate> RegistrationCertificates => Set<RegistrationCertificate>();
+    public DbSet<Premises> Premises => Set<Premises>();
     public const string StatementNumberSequence = "StatementNumberSeq";
     public const string SettlementQuoteNumberSequence = "SettlementQuoteNumberSeq";
     public const string DisputeNumberSequence = "DisputeNumberSeq";
@@ -110,6 +113,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
 
     private static string? Truncate(string? value, int max) => value is not null && value.Length > max ? value[..max] : value;
 
+    // Records every request an auditor makes, and every attempt to change something.
+    public void AuditRequest(string action, string request, bool isRead)
+    {
+        _pendingAudit.Add((new AuditLog { Action = action, EntityType = "Request", Details = Truncate(request, 2000), IsRead = isRead }, null));
+    }
+
     // Requirement 3.8: no code path may raise the principal of an existing loan. A top up or increase is a new
     // application that goes through the full assessment and decision pipeline.
     private void EnsureNoPrincipalIncrease()
@@ -150,6 +159,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
         // The ledger is append-only: a mistake is corrected by a reversing entry, never by editing or deleting.
         if (ChangeTracker.Entries<LedgerEntry>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Ledger entries cannot be changed or deleted. Post a reversing entry instead.");
+
+        WriteOnce.Enforce(ChangeTracker.Entries());
 
         await EnsureLoansHaveAssessmentsAsync(cancellationToken);
         EnsureNoPrincipalIncrease();
@@ -562,6 +573,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.DocumentHash).HasMaxLength(64);
             e.Property(x => x.SignedBy).HasMaxLength(100);
             e.Property(x => x.SignatureReference).HasMaxLength(100);
+            e.Property(x => x.SigningLocation).HasMaxLength(200);
+            e.Property(x => x.SigningExceptionReason).HasMaxLength(500);
+            e.Property(x => x.SigningExceptionBy).HasMaxLength(100);
             e.Property(x => x.CreatedBy).HasMaxLength(100);
             e.HasIndex(x => x.AgreementNumber).IsUnique();
             e.HasIndex(x => x.QuotationId);
@@ -683,9 +697,37 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.UpdatedBy).HasMaxLength(100);
         });
 
+        modelBuilder.Entity<ExportRecord>(e =>
+        {
+            e.Property(x => x.Kind).HasMaxLength(60);
+            e.Property(x => x.Purpose).HasMaxLength(100);
+            e.Property(x => x.Scope).HasMaxLength(500);
+            e.Property(x => x.ContentHash).HasMaxLength(64);
+            e.Property(x => x.ExportedBy).HasMaxLength(100);
+            e.HasIndex(x => x.At);
+        });
+
+        modelBuilder.Entity<RegistrationCertificate>(e =>
+        {
+            e.Property(x => x.RegistrationNumber).HasMaxLength(50);
+            e.Property(x => x.FileName).HasMaxLength(200);
+            e.Property(x => x.ContentType).HasMaxLength(100);
+            e.Property(x => x.ContentHash).HasMaxLength(64);
+            e.Property(x => x.UploadedBy).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<Premises>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Address).HasMaxLength(500);
+            e.Property(x => x.DisplayConfirmedBy).HasMaxLength(100);
+        });
+
         modelBuilder.Entity<AppUser>(e =>
         {
             e.Property(x => x.Username).HasMaxLength(100);
+            e.Property(x => x.AccessReason).HasMaxLength(500);
+            e.Property(x => x.AccessGrantedBy).HasMaxLength(100);
             // Accounts that existed before roles were introduced become Administrators when the migration runs.
             e.Property(x => x.Role).HasDefaultValue(UserRole.Administrator);
             e.HasIndex(x => x.Username).IsUnique();

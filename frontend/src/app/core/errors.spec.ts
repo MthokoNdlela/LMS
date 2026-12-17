@@ -1,5 +1,19 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { apiError } from './errors';
+import { apiError, apiErrorFromBlob } from './errors';
+
+describe('apiErrorFromBlob', () => {
+  it('reads the problem detail of a failed download', async () => {
+    const body = new Blob([JSON.stringify({ detail: 'Choose the purpose of this export.' })], { type: 'application/json' });
+
+    expect(await apiErrorFromBlob(new HttpErrorResponse({ status: 422, error: body }))).toBe('Choose the purpose of this export.');
+  });
+
+  it('falls back when the body is not JSON', async () => {
+    const error = new HttpErrorResponse({ status: 500, error: new Blob(['oops']) });
+
+    expect(await apiErrorFromBlob(error)).toBe('Request failed (500).');
+  });
+});
 
 describe('apiError', () => {
   it('reports an unreachable API', () => {

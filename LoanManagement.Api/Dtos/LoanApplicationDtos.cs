@@ -163,12 +163,14 @@ public class UnderstandingReviewRequest
 public record AgreementResponse(
     int Id, string AgreementNumber, int LoanApplicationId, int QuotationId, AgreementStatus Status, string Language,
     string TemplateVersion, string DocumentText, string DocumentHash, bool IsTest, SignatureMethod? SignatureMethod,
-    DateTime? SignedAt, string? SignedBy, string? SignatureReference, int? LoanId, DateTime CreatedAt)
+    DateTime? SignedAt, string? SignedBy, string? SignatureReference, int? LoanId, DateTime CreatedAt,
+    SigningPlace? SigningPlace = null, string? SigningLocation = null, ApplicationChannel? OriginationChannel = null,
+    string? SigningExceptionReason = null)
 {
     public static AgreementResponse From(CreditAgreement a, int? loanId) =>
         new(a.Id, a.AgreementNumber, a.LoanApplicationId, a.QuotationId, a.Status, a.Language, a.TemplateVersion,
             a.DocumentText, a.DocumentHash, a.IsTest, a.SignatureMethod, a.SignedAt, a.SignedBy, a.SignatureReference,
-            loanId, a.CreatedAt);
+            loanId, a.CreatedAt, a.SigningPlace, a.SigningLocation, a.OriginationChannel, a.SigningExceptionReason);
 }
 
 public class SignAgreementRequest
@@ -177,6 +179,13 @@ public class SignAgreementRequest
     [Required, StringLength(40)] public string Method { get; set; } = string.Empty;
     [StringLength(200)] public string? Location { get; set; }
     [StringLength(200)] public string? Device { get; set; }
+
+    // Where the consumer signed. Defaults to Remote for an electronic signature; required for a signature in person.
+    public SigningPlace? Place { get; set; }
+
+    // Staff only: why a signing at a private dwelling or the consumer's workplace is allowed, for example
+    // "Consumer asked for the visit on 2026-03-02".
+    [StringLength(500)] public string? PrivateDwellingException { get; set; }
 }
 
 public class IdentityVerificationRequest

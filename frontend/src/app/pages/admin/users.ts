@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Observable } from 'rxjs';
 import { Api } from '../../core/api';
 import { AuthService } from '../../core/auth.service';
 import { apiError } from '../../core/errors';
@@ -30,6 +31,14 @@ import { Role, STAFF_ROLES, StaffUser } from '../../core/models';
               @for (r of roles; track r) { <option [value]="r">{{ label(r) }}</option> }
             </select>
           </div>
+          <div class="field">
+            <label for="ends">Access ends{{ form.controls.role.value === 'Auditor' ? ' (required)' : ' (optional)' }}</label>
+            <input id="ends" type="date" formControlName="accessEnds" />
+          </div>
+          <div class="field">
+            <label for="why">Why this person needs access{{ form.controls.role.value === 'Auditor' ? ' (required)' : '' }}</label>
+            <input id="why" formControlName="accessReason" placeholder="For example: NCR inspection, March 2026" />
+          </div>
         </div>
         <div class="actions"><button class="btn primary" type="submit" [disabled]="busy()">Create account</button></div>
       </form>
@@ -39,15 +48,29 @@ import { Role, STAFF_ROLES, StaffUser } from '../../core/models';
           <div class="empty">{{ loading() ? 'Loading…' : 'No staff accounts.' }}</div>
         } @else {
           <table class="table">
-            <thead><tr><th>Username</th><th>Role</th><th>Created</th></tr></thead>
+            <thead><tr><th>Username</th><th>Role</th><th>Access</th><th>Created</th></tr></thead>
             <tbody>
               @for (u of users(); track u.id) {
-                <tr>
+                <tr [class.overdue]="u.accessEnded">
                   <td>{{ u.username }} @if (u.username === auth.username()) { <span class="muted">(you)</span> }</td>
                   <td>
                     <select [value]="u.role" [disabled]="u.username === auth.username()" (change)="changeRole(u, $any($event.target).value)" [attr.aria-label]="'Role for ' + u.username">
                       @for (r of roles; track r) { <option [value]="r" [selected]="r === u.role">{{ label(r) }}</option> }
                     </select>
+                  </td>
+                  <td>
+                    @if (u.accessEnded) { <span class="badge bad">Ended {{ u.accessExpiresAt | date: 'mediumDate' }}</span> }
+                    @else if (u.accessExpiresAt) { <span class="badge warn">Until {{ u.accessExpiresAt | date: 'medium' }}</span> }
+                    @else { <span class="muted">No end date</span> }
+                    @if (u.accessReason) { <div class="muted">{{ u.accessReason }}</div> }
+                    @if (u.username !== auth.username()) {
+                      <div class="row">
+                        <input #until type="date" [attr.aria-label]="'New end date for ' + u.username" />
+                        <input #reason placeholder="Reason" [attr.aria-label]="'Reason for ' + u.username" />
+                        <button class="btn sm" type="button" [disabled]="busy()" (click)="setAccess(u, until.value, reason.value)">Set end date</button>
+                        @if (!u.accessEnded) { <button class="btn sm danger" type="button" [disabled]="busy()" (click)="endAccess(u, reason.value)">End access now</button> }
+                      </div>
+                    }
                   </td>
                   <td class="nowrap">{{ u.createdAt | date: 'medium' }}</td>
                 </tr>
@@ -65,7 +88,7 @@ import { Role, STAFF_ROLES, StaffUser } from '../../core/models';
           <li><strong>Credit officer</strong>: document checks, affordability assessments and credit decisions.</li>
           <li><strong>Collections agent</strong>: collection activities and promises to pay.</li>
           <li><strong>Finance</strong>: payments; identity numbers are masked.</li>
-          <li><strong>Auditor</strong>: read-only access, including the audit log; identity numbers are masked.</li>
+          <li><strong>Auditor</strong>: read-only access until the end date; every request is logged and nothing can be changed. Identity numbers are masked.</li>
         </ul>
       </div>
     </div>
@@ -85,6 +108,8 @@ export class UsersPage implements OnInit {
     username: ['', [Validators.required, Validators.minLength(3)]],
     password: ['', [Validators.required, Validators.minLength(8)]],
     role: ['CreditOfficer' as Role],
+    accessEnds: [''],
+    accessReason: [''],
   });
 
   ngOnInit(): void {
@@ -95,6 +120,11 @@ export class UsersPage implements OnInit {
     return humanize(role);
   }
 
+  // The end date picked is the end of that day, in UTC.
+  private endOfDay(date: string): string | null {
+    return date ? `${date}T23:59:59Z` : null;
+  }
+
   protected create(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -102,18 +132,41 @@ export class UsersPage implements OnInit {
       return;
     }
     const v = this.form.getRawValue();
+    if (v.role === 'Auditor' && (!v.accessEnds || !v.accessReason.trim())) {
+      this.error.set('An auditor needs an end date and a reason for the access.');
+      return;
+    }
     this.busy.set(true);
     this.error.set(null);
-    this.api.createStaffUser(v.username.trim(), v.password, v.role).subscribe({
+    this.api.createStaffUser(v.username.trim(), v.password, v.role, { accessExpiresAt: this.endOfDay(v.accessEnds), accessReason: v.accessReason.trim() || null }).subscribe({
       next: () => {
         this.busy.set(false);
-        this.form.reset({ username: '', password: '', role: v.role });
+        this.form.reset({ username: '', password: '', role: v.role, accessEnds: '', accessReason: '' });
         this.load();
       },
       error: (e: unknown) => {
         this.busy.set(false);
         this.error.set(apiError(e));
       },
+    });
+  }
+
+  protected setAccess(user: StaffUser, until: string, reason: string): void {
+    if (!reason.trim()) { this.error.set('Give a reason for the change.'); return; }
+    this.run(this.api.setUserAccess(user.id, this.endOfDay(until), reason.trim()));
+  }
+
+  protected endAccess(user: StaffUser, reason: string): void {
+    if (!reason.trim()) { this.error.set('Give a reason for ending the access.'); return; }
+    this.run(this.api.revokeUserAccess(user.id, reason.trim()));
+  }
+
+  private run(call: Observable<StaffUser>): void {
+    this.busy.set(true);
+    this.error.set(null);
+    call.subscribe({
+      next: () => { this.busy.set(false); this.load(); },
+      error: (e: unknown) => { this.busy.set(false); this.error.set(apiError(e)); },
     });
   }
 

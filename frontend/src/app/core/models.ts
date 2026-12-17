@@ -377,12 +377,20 @@ export interface Agreement {
   signatureReference: string | null;
   loanId: number | null;
   createdAt: string;
+  signingPlace?: SigningPlace | null;
+  signingLocation?: string | null;
+  originationChannel?: string | null;
+  signingExceptionReason?: string | null;
 }
+
+export type SigningPlace = 'Remote' | 'Branch' | 'PrivateDwelling' | 'Workplace';
 
 export interface SignAgreementRequest {
   method: 'AdvancedElectronic' | 'InPersonSimple';
   location: string | null;
   device: string | null;
+  place?: SigningPlace | null;
+  privateDwellingException?: string | null;
 }
 
 export interface Loan {
@@ -643,6 +651,9 @@ export interface StaffUser {
   role: Role;
   customerId: number | null;
   createdAt: string;
+  accessExpiresAt: string | null;
+  accessReason: string | null;
+  accessEnded: boolean;
 }
 
 // ---- Governance, templates, reasons and delivery ----
@@ -918,3 +929,18 @@ export interface BureauEventView { id: number; loanId: number; type: string; occ
 export interface BureauChallengeView { id: number; loanId: number; description: string; raisedOn: string; outcome: string; doNotReport: boolean }
 export interface LegalHoldView { id: number; customerId: number | null; loanId: number | null; reason: string; placedBy: string; placedAt: string; releasedAt: string | null }
 export interface DeletionView { id: number; customerId: number; reason: string; retentionEndsOn: string; status: string; requestedBy: string; certificateHash: string | null }
+
+// ---- Inspection, exports and marketing choices (8.1, 9.2, 9.7) ----
+export interface OptOutRow { customerId: number; customer: string; telemarketing: boolean; listSharing: boolean; massMessages: boolean; limitIncreases: boolean; chosenAt: string; channel: string; textVersion: string }
+export interface MarketingBreachView { kind: string; recordId: number; customerId: number; at: string; detail: string }
+export interface OptOutReportView {
+  customersWithChoices: number; telemarketing: number; listSharing: number; massMessages: number; limitIncreases: number; blockedSends: number;
+  optOuts: OptOutRow[]; breaches: MarketingBreachView[];
+}
+export interface ExportRecordView { id: number; kind: string; purpose: string; scope: string; rowCount: number; contentHash: string; exportedBy: string; at: string }
+export interface IntegrityView { checkedAt: string; ok: boolean; failures: { record: string; id: number; detail: string }[] }
+export interface CertificateView { id: number; registrationNumber: string; fileName: string; contentType: string; sizeBytes: number; contentHash: string; uploadedBy: string; uploadedAt: string }
+export interface PremisesItem {
+  premises: { id: number; name: string; address: string; isActive: boolean; displayConfirmedOn: string | null; displayConfirmedBy: string | null };
+  reminderDue: boolean; reminder: string | null;
+}

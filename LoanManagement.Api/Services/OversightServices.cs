@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LoanManagement.Api.Services;
 
+public record SigningPlaceResult(SigningPlace? Place, string? Error, int Status, bool ExceptionUsed);
+
 public static class SigningPlaceRules
 {
     private static readonly Regex Private = new(@"private\s*dwelling|\bhome\b|residence|\bhouse\b|\bflat\b|\bapartment\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -16,6 +18,26 @@ public static class SigningPlaceRules
         location is not null && Private.IsMatch(location)
             ? "An agreement cannot be signed at a private dwelling. Sign at a branch or remotely."
             : null;
+
+    // Decides whether an agreement may be concluded where it was signed. A private dwelling or the consumer's workplace
+    // is blocked unless a staff member records why it is allowed, for example a visit the consumer asked for.
+    public static SigningPlaceResult Evaluate(SigningPlace? stated, string? location, string? exceptionReason, bool isStaff, bool remoteSignature)
+    {
+        var place = stated ?? (remoteSignature ? SigningPlace.Remote : null);
+        if (place is null) return new(null, "Record where the consumer signed.", 422, false);
+        if (!remoteSignature && place == SigningPlace.Remote)
+            return new(place, "A signature given in person cannot be recorded as remote.", 422, false);
+
+        // Free text cannot be used to hide a home visit.
+        if (place is SigningPlace.Branch or SigningPlace.Workplace && Check(location) is not null) place = SigningPlace.PrivateDwelling;
+
+        if (place is not (SigningPlace.PrivateDwelling or SigningPlace.Workplace)) return new(place, null, 200, false);
+
+        if (!isStaff) return new(place, "An agreement cannot be concluded at a private dwelling or at the consumer's workplace. Sign at a branch or remotely.", 422, false);
+        if (string.IsNullOrWhiteSpace(exceptionReason) || exceptionReason.Trim().Length < 10)
+            return new(place, "An agreement cannot be concluded at a private dwelling or the consumer's workplace unless you record that the visit was arranged by the consumer or that another exception in the Act applies.", 422, false);
+        return new(place, null, 200, true);
+    }
 }
 
 // ---- 8.1 and 8.2 Marketing, advertising and solicitation ----
@@ -129,7 +151,40 @@ public class MarketingService(AppDbContext db, IRegulatoryParameters parameters,
         await db.SaveChangesAsync(ct);
         return ServiceResult<List<CommunicationSend>>.Success(sends);
     }
+
+    // The register of marketing choices (Form 36), with any marketing that went out against a choice.
+    public async Task<OptOutReport> OptOutReportAsync(CancellationToken ct)
+    {
+        var history = await db.MarketingPreferences.AsNoTracking().OrderBy(p => p.ChosenAt).ThenBy(p => p.Id).ToListAsync(ct);
+        var latest = history.GroupBy(p => p.CustomerId).Select(g => g.Last()).ToList();
+        var names = await db.Customers.AsNoTracking().Select(c => new { c.Id, c.FirstName, c.LastName }).ToDictionaryAsync(c => c.Id, c => $"{c.FirstName} {c.LastName}".Trim(), ct);
+
+        var optOuts = latest.Where(p => p.OptOutTelemarketing || p.OptOutListSharing || p.OptOutMassMessages || p.DeclineLimitIncreases)
+            .OrderByDescending(p => p.ChosenAt)
+            .Select(p => new OptOutRow(p.CustomerId, names.GetValueOrDefault(p.CustomerId, ""), p.OptOutTelemarketing, p.OptOutListSharing, p.OptOutMassMessages,
+                p.DeclineLimitIncreases, p.ChosenAt, p.Channel, p.TextVersion)).ToList();
+
+        return new OptOutReport(
+            latest.Count, latest.Count(p => p.OptOutTelemarketing), latest.Count(p => p.OptOutListSharing), latest.Count(p => p.OptOutMassMessages),
+            latest.Count(p => p.DeclineLimitIncreases), await db.CommunicationSends.CountAsync(s => s.Blocked, ct), optOuts, await BreachesAsync(db, ct));
+    }
+
+    public static async Task<List<MarketingBreach>> BreachesAsync(AppDbContext db, CancellationToken ct)
+    {
+        var history = await db.MarketingPreferences.AsNoTracking().ToListAsync(ct);
+        var sends = (await (from s in db.CommunicationSends.AsNoTracking()
+                            join i in db.CommunicationItems.AsNoTracking() on s.CommunicationItemId equals i.Id
+                            select new { Send = s, i.Kind }).ToListAsync(ct)).Select(x => (x.Send, x.Kind)).ToList();
+        return MarketingBreaches.Find(history, sends, await db.Disclosures.AsNoTracking().ToListAsync(ct));
+    }
 }
+
+public record OptOutRow(
+    int CustomerId, string Customer, bool Telemarketing, bool ListSharing, bool MassMessages, bool LimitIncreases, DateTime ChosenAt, string Channel, string TextVersion);
+
+public record OptOutReport(
+    int CustomersWithChoices, int Telemarketing, int ListSharing, int MassMessages, int LimitIncreases, int BlockedSends,
+    List<OptOutRow> OptOuts, List<MarketingBreach> Breaches);
 
 // ---- 9.1 and 9.2 Records, retention and privacy ----
 

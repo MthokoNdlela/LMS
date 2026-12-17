@@ -340,11 +340,17 @@ export class Api {
   users(): Observable<StaffUser[]> {
     return this.http.get<StaffUser[]>(this.url('users'));
   }
-  createStaffUser(username: string, password: string, role: Role): Observable<StaffUser> {
-    return this.http.post<StaffUser>(this.url('users'), { username, password, role });
+  createStaffUser(username: string, password: string, role: Role, access: { accessExpiresAt?: string | null; accessReason?: string | null } = {}): Observable<StaffUser> {
+    return this.http.post<StaffUser>(this.url('users'), { username, password, role, ...access });
   }
   changeUserRole(id: number, role: Role): Observable<StaffUser> {
     return this.http.put<StaffUser>(this.url(`users/${id}/role`), { role });
+  }
+  setUserAccess(id: number, accessExpiresAt: string | null, reason: string): Observable<StaffUser> {
+    return this.http.put<StaffUser>(this.url(`users/${id}/access`), { accessExpiresAt, reason });
+  }
+  revokeUserAccess(id: number, reason: string): Observable<StaffUser> {
+    return this.http.post<StaffUser>(this.url(`users/${id}/revoke-access`), { reason });
   }
 
   // Modules 6 to 9 share these; each page keeps its own typed calls.
@@ -356,4 +362,12 @@ export class Api {
   }
   putJson<T>(path: string, body: unknown = {}): Observable<T> {
     return this.http.put<T>(this.url(path), body);
-  }}
+  }
+  // Exports and the stored certificate come back as files.
+  getBlob(path: string, query: Query = {}): Observable<Blob> {
+    return this.http.get(this.url(path), { params: this.params(query), responseType: 'blob' });
+  }
+  upload<T>(path: string, body: FormData): Observable<T> {
+    return this.http.post<T>(this.url(path), body);
+  }
+}

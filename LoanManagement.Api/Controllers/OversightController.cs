@@ -1,6 +1,7 @@
 using LoanManagement.Api.Data;
 using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
+using LoanManagement.Api.Services.Nca;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -26,7 +27,7 @@ public record ResolveExceptionRequest(string Notes);
 [Route("api")]
 public class OversightController(
     AppDbContext db, IAccess access, MarketingService marketing, RecordsService records, BureauService bureau, ComplaintService complaints,
-    ComplianceMonitor monitor, CollectionsService collections, StatementService statements) : ApiControllerBase
+    ComplianceMonitor monitor, CollectionsService collections, StatementService statements, ExtractService extracts, RecordIntegrityService integrity) : ApiControllerBase
 {
     // ---- Marketing (8.1, 8.2) ----
 
@@ -208,13 +209,72 @@ public class OversightController(
 
     [Authorize(Roles = Roles.Oversight)]
     [HttpGet("dashboard/metrics.csv")]
-    public async Task<ActionResult> MetricsCsv(CancellationToken ct)
+    public async Task<ActionResult> MetricsCsv([FromQuery] string? purpose, CancellationToken ct)
     {
-        var rows = (await monitor.MetricsAsync(Today, ct)).Select(m => $"{m.Key},\"{m.Label}\",{m.Value},\"{m.Definition}\"");
-        return File(System.Text.Encoding.UTF8.GetBytes("key,label,value,definition\n" + string.Join("\n", rows)), "text/csv", $"metrics-{Today:yyyyMMdd}.csv");
+        if (ExtractService.PurposeError(purpose) is { } error) return Invalid(nameof(purpose), error);
+        var metrics = await monitor.MetricsAsync(Today, ct);
+        var csv = Csv.Build(["key", "label", "value", "definition"], metrics.Select(m => new object?[] { m.Key, m.Label, m.Value, m.Definition }));
+        var bytes = System.Text.Encoding.UTF8.GetBytes(csv);
+        await extracts.RegisterAsync("Metrics", purpose!, "All metrics", metrics.Count, bytes, ct);
+        return File(bytes, "text/csv", $"metrics-{Today:yyyyMMdd}.csv");
     }
 
     [Authorize(Roles = Roles.Oversight)]
     [HttpGet("loans/{loanId:int}/evidence")]
-    public async Task<ActionResult> Evidence(int loanId, CancellationToken ct) => FromResult(await monitor.EvidenceAsync(loanId, ct));
+    public async Task<ActionResult> Evidence(int loanId, [FromQuery] string? purpose, CancellationToken ct) =>
+        ExtractService.PurposeError(purpose) is { } error ? Invalid(nameof(purpose), error) : FromResult(await monitor.EvidenceAsync(loanId, ct));
+
+    // ---- Inspection extracts (9.7). Each needs a purpose, which is recorded with the export. ----
+
+    [Authorize(Roles = Roles.Oversight)]
+    [HttpGet("export-purposes")]
+    public ActionResult ExportPurposeList() => Ok(ExportPurposes.All);
+
+    [Authorize(Roles = Roles.Oversight)]
+    [HttpGet("loans/{loanId:int}/loan-file")]
+    public async Task<ActionResult> LoanFile(int loanId, [FromQuery] string? purpose, CancellationToken ct) => Download(await extracts.LoanFileAsync(loanId, purpose, ct));
+
+    [Authorize(Roles = Roles.Oversight)]
+    [HttpGet("extracts/agreements.csv")]
+    public async Task<ActionResult> AgreementsExtract([FromQuery] string? purpose, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct) =>
+        Download(await extracts.AgreementsAsync(purpose, from, to, ct));
+
+    [Authorize(Roles = Roles.Oversight)]
+    [HttpGet("extracts/declined-applications.csv")]
+    public async Task<ActionResult> DeclinedExtract([FromQuery] string? purpose, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct) =>
+        Download(await extracts.DeclinedAsync(purpose, from, to, ct));
+
+    [Authorize(Roles = Roles.Oversight)]
+    [HttpGet("extracts/default-notices.csv")]
+    public async Task<ActionResult> DefaultNoticesExtract([FromQuery] string? purpose, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct) =>
+        Download(await extracts.DefaultNoticesAsync(purpose, from, to, ct));
+
+    [Authorize(Roles = Roles.Oversight)]
+    [HttpGet("exports")]
+    public async Task<ActionResult> ExportRegister(CancellationToken ct) => Ok(await db.ExportRecords.AsNoTracking().OrderByDescending(e => e.At).Take(200).ToListAsync(ct));
+
+    // Recomputes the hash of every stored document and message and lists any that no longer match.
+    [Authorize(Roles = Roles.Oversight)]
+    [HttpGet("records/integrity")]
+    public async Task<ActionResult> Integrity(CancellationToken ct)
+    {
+        var failures = await integrity.VerifyAsync(ct);
+        return Ok(new { checkedAt = DateTime.UtcNow, ok = failures.Count == 0, failures });
+    }
+
+    // ---- Marketing choices and breaches (8.1) ----
+
+    [Authorize(Roles = Roles.Oversight)]
+    [HttpGet("marketing/opt-out-report")]
+    public async Task<ActionResult> OptOutReport([FromQuery] string? purpose, CancellationToken ct)
+    {
+        if (ExtractService.PurposeError(purpose) is { } error) return Invalid(nameof(purpose), error);
+        var report = await marketing.OptOutReportAsync(ct);
+        await extracts.RegisterAsync("Opt-out report", purpose!, "All customers", report.OptOuts.Count + report.Breaches.Count,
+            System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(report)), ct);
+        return Ok(report);
+    }
+
+    private ActionResult Download(ServiceResult<ExportFile> result) =>
+        result.Ok ? File(result.Value!.Content, result.Value.ContentType, result.Value.FileName) : FromResult(result);
 }

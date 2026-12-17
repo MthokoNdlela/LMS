@@ -45,4 +45,9 @@ public class AppUser
     public Customer? Customer { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    // Time-limited accounts (every Auditor has one). After this moment the account cannot sign in and any token stops working.
+    public DateTime? AccessExpiresAt { get; set; }
+    public string? AccessReason { get; set; }
+    public string? AccessGrantedBy { get; set; }
 }

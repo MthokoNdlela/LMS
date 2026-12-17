@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using LoanManagement.Api.Data;
 using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
+using LoanManagement.Api.Services.Nca;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -45,6 +46,9 @@ builder.Services.AddScoped<RecordsService>();
 builder.Services.AddScoped<BureauService>();
 builder.Services.AddScoped<ComplaintService>();
 builder.Services.AddScoped<ComplianceMonitor>();
+builder.Services.AddScoped<ExtractService>();
+builder.Services.AddScoped<RecordIntegrityService>();
+builder.Services.AddScoped<CertificateService>();
 builder.Services.AddSingleton<IBureauAdapter, MockBureauAdapter>();
 builder.Services.Configure<JobOptions>(builder.Configuration.GetSection(JobOptions.Section));
 builder.Services.AddHostedService<DailyJobs>();
@@ -86,10 +90,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         options.Events = new JwtBearerEvents
         {
             // Tokens issued before roles existed carry no role; those users have to sign in again.
-            OnTokenValidated = context =>
+            // Staff accounts with an end date (every auditor) stop working on that date, even with a valid token.
+            OnTokenValidated = async context =>
             {
-                if (context.Principal?.FindFirst("role") is null) context.Fail("The token has no role.");
-                return Task.CompletedTask;
+                var role = context.Principal?.FindFirst("role")?.Value;
+                if (role is null) { context.Fail("The token has no role."); return; }
+                if (role == Roles.Applicant) return;
+
+                if (!int.TryParse(context.Principal!.FindFirst("sub")?.Value, out var userId)) { context.Fail("The token has no user."); return; }
+                var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                var account = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => new { u.AccessExpiresAt }).FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+                if (account is null) context.Fail("The account no longer exists.");
+                else if (AuditorAccess.Check(account.AccessExpiresAt, DateTime.UtcNow) is { } ended) context.Fail(ended);
             }
         };
     });
@@ -128,19 +140,10 @@ app.UseExceptionHandler();
 app.UseHttpsRedirection();
 app.UseCors();
 app.UseAuthentication();
-app.UseAuthorization();
 
-// Auditors have read-only access to everything they can see.
-app.Use(async (context, next) =>
-{
-    if (context.User.IsInRole(Roles.Auditor) && !HttpMethods.IsGet(context.Request.Method)
-        && !HttpMethods.IsHead(context.Request.Method) && !HttpMethods.IsOptions(context.Request.Method))
-    {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
-        return;
-    }
-    await next();
-});
+// Auditors have read-only access to everything they can see, and every request they make is logged.
+app.UseMiddleware<AuditorMiddleware>();
+app.UseAuthorization();
 
 app.MapControllers();
 

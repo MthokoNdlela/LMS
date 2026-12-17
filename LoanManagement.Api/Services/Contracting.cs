@@ -16,7 +16,9 @@ public record ServiceResult<T>(T? Value, string? Error, int Status)
 
 public record QuestionView(int Id, string Text, IReadOnlyList<string> Options);
 
-public record SignRequest(string Method, string? Location, string? Device, string? IpAddress, bool IsStaff, string SignerName);
+public record SignRequest(
+    string Method, string? Location, string? Device, string? IpAddress, bool IsStaff, string SignerName,
+    SigningPlace? Place = null, string? PrivateDwellingException = null);
 
 public interface IContracting
 {
@@ -373,6 +375,7 @@ public class Contracting(
             DocumentText = document.Text,
             DocumentHash = document.Hash,
             ClauseScanJson = EvidenceJson.Write(hits),
+            OriginationChannel = app.Channel,
             IsTest = quotation.IsTest,
             CreatedBy = user.Username
         };
@@ -413,9 +416,13 @@ public class Contracting(
         var maskedId = customer.NationalIdNumber.Length > 4
             ? new string('*', customer.NationalIdNumber.Length - 4) + customer.NationalIdNumber[^4..]
             : "****";
+        SigningPlaceResult placeResult;
 
         if (signatureMethod == SignatureMethod.AdvancedElectronic)
         {
+            placeResult = SigningPlaceRules.Evaluate(request.Place, request.Location, request.PrivateDwellingException, request.IsStaff, true);
+            if (placeResult.Error is not null) return ServiceResult<Loan>.Fail(placeResult.Error, placeResult.Status);
+
             if (signatures.IsMock && !gateResult.IsTest)
                 return ServiceResult<Loan>.Fail("No qualifying advanced electronic signature provider is connected, so the agreement cannot be signed in production.");
 
@@ -438,17 +445,26 @@ public class Contracting(
             if (!request.IsStaff) return ServiceResult<Loan>.Fail("An in person signature can only be recorded by a staff member.", 403);
             if (string.IsNullOrWhiteSpace(request.Location))
                 return ServiceResult<Loan>.Fail("Record where the consumer signed.", 422);
-            if (SigningPlaceRules.Check(request.Location) is { } placeError) return ServiceResult<Loan>.Fail(placeError, 422);
+            placeResult = SigningPlaceRules.Evaluate(request.Place, request.Location, request.PrivateDwellingException, true, false);
+            if (placeResult.Error is not null) return ServiceResult<Loan>.Fail(placeResult.Error, placeResult.Status);
 
             reference = $"INPERSON-{Guid.NewGuid():N}"[..21];
             evidence = new
             {
                 method = "InPersonSimple", documentHash = agreement.DocumentHash, signer = request.SignerName,
-                signerReference = maskedId, staffMember = user.Username, location = request.Location,
+                signerReference = maskedId, staffMember = user.Username, location = request.Location, place = placeResult.Place?.ToString(),
+                exception = placeResult.ExceptionUsed ? request.PrivateDwellingException?.Trim() : null,
                 device = request.Device, ipAddress = request.IpAddress, reference, signedAt
             };
         }
 
+        agreement.SigningPlace = placeResult.Place;
+        agreement.SigningLocation = request.Location?.Trim();
+        if (placeResult.ExceptionUsed)
+        {
+            agreement.SigningExceptionReason = request.PrivateDwellingException!.Trim();
+            agreement.SigningExceptionBy = user.Username;
+        }
         agreement.Status = AgreementStatus.Signed;
         agreement.SignatureMethod = signatureMethod;
         agreement.SignedAt = signedAt;

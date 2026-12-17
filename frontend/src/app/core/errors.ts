@@ -24,3 +24,16 @@ export function apiError(error: unknown): string {
   }
   return error.status === 403 ? 'You are not allowed to do that.' : `Request failed (${error.status}).`;
 }
+
+// A download that fails still carries a JSON problem, but as a Blob. Read it, then report it like any other error.
+export async function apiErrorFromBlob(error: unknown): Promise<string> {
+  if (error instanceof HttpErrorResponse && error.error instanceof Blob) {
+    try {
+      const body = JSON.parse(await error.error.text()) as unknown;
+      return apiError(new HttpErrorResponse({ status: error.status, error: body }));
+    } catch {
+      return apiError(new HttpErrorResponse({ status: error.status }));
+    }
+  }
+  return apiError(error);
+}

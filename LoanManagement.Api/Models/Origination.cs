@@ -207,6 +207,15 @@ public class CreditAgreement
     public string? SignatureReference { get; set; }
     public string? EvidenceJson { get; set; }
 
+    // Section 74 and Regulation 58: where the agreement was concluded and how the consumer came to us.
+    public SigningPlace? SigningPlace { get; set; }
+    public string? SigningLocation { get; set; }
+    public ApplicationChannel? OriginationChannel { get; set; }
+
+    // Set only when a staff member recorded why a signing at a private dwelling or workplace was allowed.
+    public string? SigningExceptionReason { get; set; }
+    public string? SigningExceptionBy { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public string CreatedBy { get; set; } = string.Empty;
 }

@@ -124,6 +124,8 @@ public static class DataSeeder
         // Records and returns
         yield return P(RecordsRetentionFloorYears, "Records retention, legal minimum", "Records", num, "3", "years", "Regulations 55 and 56; start dates to be confirmed", verified);
         yield return P(RecordsRetentionYears, "Records retention, period applied (cautious until the compliance officer sets it)", "Records", num, "5", "years", "Regulations 55 and 56; FICA; Prescription Act", confirm);
+        yield return P(CertificateDisplayCheckDays, "How often staff confirm the registration certificate is on display at each premises", "Records", num, "90", "days", "Section 52(1); company policy", confirm, false);
+        yield return P(AuditorMaxAccessDays, "Longest period of access given to an auditor or inspector in one grant", "Access", num, "90", "days", "Section 68; company policy", confirm, false);
         yield return P(Form39AnnualDueMonth, "Form 39 statistical return, annual due month", "Returns", num, "2", "month", "Regulation 64", verified);
         yield return P(Form39AnnualDueDay, "Form 39 statistical return, annual due day", "Returns", num, "15", "day", "Regulation 64", verified);
         yield return P(Form39QuarterlyDisbursementThreshold, "Form 39 becomes quarterly above these annual disbursements", "Returns", dec, "15000000", "ZAR", "Regulation 64", verified);

@@ -28,7 +28,10 @@ public class ComplianceMonitor(AppDbContext db, ICurrentUser user, IBusinessDays
         ("T11", "A bureau update was not sent in time", "Regulation 19"),
         ("T12", "A personal information request is overdue", "POPIA section 23"),
         ("T13", "The audit log hash chain is broken", "Regulation 55"),
-        ("T14", "A debit order was collected without authority", "Section 51 and Form 27")
+        ("T14", "A debit order was collected without authority", "Section 51 and Form 27"),
+        ("T15", "A stored document or message no longer matches its hash", "Regulation 55"),
+        ("T16", "Marketing was sent against a consumer's choice", "Sections 74 and 75"),
+        ("T17", "The registration certificate is not stored or not confirmed as displayed", "Section 52(1)")
     ];
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
@@ -94,6 +97,21 @@ public class ComplianceMonitor(AppDbContext db, ICurrentUser user, IBusinessDays
         foreach (var c in await db.CollectionItems.AsNoTracking().Include(c => c.Authorisation).Where(c => c.Allowed).ToListAsync(ct))
             if (c.Authorisation.Form27SentAt is null || c.Amount > c.Authorisation.MaxAmount || c.Authorisation.ReducedToWritingOn is null)
                 f.Add(new("T14", c.Id.ToString(), c.LoanId, Severity.Critical, "Section 51 and Form 27", $"A debit of R{Money.Rand(c.Amount)} on {c.CollectionDate:yyyy-MM-dd} went out without full authority.", "Refund and review.", Roles.ComplianceOfficer));
+
+        foreach (var x in await new RecordIntegrityService(db).VerifyAsync(ct))
+            f.Add(new("T15", $"{x.Record}:{x.Id}", null, Severity.Critical, "Regulation 55", x.Detail, "Investigate and restore from backup.", Roles.Administrator));
+
+        foreach (var b in await MarketingService.BreachesAsync(db, ct))
+            f.Add(new("T16", $"{b.Kind}:{b.RecordId}", null, Severity.High, "Sections 74 and 75", $"{b.Detail} (customer {b.CustomerId}, {b.At:yyyy-MM-dd})", "Stop the campaign and tell the compliance officer.", Roles.ComplianceOfficer));
+
+        var registration = await db.LendingRegistrations.AsNoTracking().FirstOrDefaultAsync(ct);
+        var certificate = await db.RegistrationCertificates.AsNoTracking().OrderByDescending(c => c.Id).Select(c => (int?)c.Id).FirstOrDefaultAsync(ct);
+        if (registration?.Status == RegistrationStatus.Registered && certificate is null)
+            f.Add(new("T17", "certificate", null, Severity.Medium, "Section 52(1)", "The certificate of registration is not stored in the system.", "Upload the certificate.", Roles.ComplianceOfficer));
+        var checkDays = int.TryParse((await new RegulatoryParameters(db).GetAsync(ParameterKeys.CertificateDisplayCheckDays, asOf, ct))?.Value, out var configuredDays) && configuredDays > 0 ? configuredDays : 90;
+        foreach (var p in await db.Premises.AsNoTracking().Where(p => p.IsActive).ToListAsync(ct))
+            if (certificate is not null && CertificateDisplay.ReminderDue(p, certificate, asOf, checkDays))
+                f.Add(new("T17", $"premises:{p.Id}", null, Severity.Low, "Section 52(1)", $"Nobody has confirmed that the certificate is on display at {p.Name}.", "Confirm the display at the premises.", Roles.ComplianceOfficer));
 
         return f;
     }

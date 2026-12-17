@@ -8,8 +8,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LoanManagement.Api.Controllers;
 
+public record PremisesRequest(string Name, string Address);
+
 [Route("api/registration")]
-public class RegistrationController(AppDbContext db, ILendingGate gate, ICurrentUser user) : ApiControllerBase
+public class RegistrationController(AppDbContext db, ILendingGate gate, ICurrentUser user, CertificateService certificates) : ApiControllerBase
 {
     // Any signed-in user: drives the TEST banner and shows the registration number.
     [HttpGet("status")]
@@ -122,6 +124,50 @@ public class RegistrationController(AppDbContext db, ILendingGate gate, ICurrent
         registration.AppliedOverrideBy = null;
         registration.AppliedOverrideAt = null;
     }
+
+    // ---- The certificate of registration and where it is displayed (9.7) ----
+
+    [Authorize(Roles = Roles.Staff)]
+    [HttpGet("certificate")]
+    public async Task<ActionResult> CurrentCertificate(CancellationToken ct) =>
+        await certificates.CurrentAsync(ct) is { } certificate ? Ok(certificate) : NotFound();
+
+    [Authorize(Roles = Roles.Staff)]
+    [HttpGet("certificate/file")]
+    public async Task<ActionResult> CertificateFile(CancellationToken ct)
+    {
+        var certificate = await db.RegistrationCertificates.AsNoTracking().OrderByDescending(c => c.Id).FirstOrDefaultAsync(ct);
+        if (certificate is null) return NotFound();
+        db.AuditRead("RegistrationCertificate", certificate.Id, "Certificate downloaded");
+        await db.SaveChangesAsync(ct);
+        return File(certificate.Content, certificate.ContentType, certificate.FileName);
+    }
+
+    [Authorize(Roles = Roles.Compliance)]
+    [HttpPost("certificate")]
+    [RequestSizeLimit(CertificateService.MaxBytes + 100_000)]
+    public async Task<ActionResult> UploadCertificate(IFormFile file, CancellationToken ct)
+    {
+        await using var stream = new MemoryStream();
+        await file.CopyToAsync(stream, ct);
+        return FromResult(await certificates.UploadAsync(file.FileName, file.ContentType, stream.ToArray(), ct));
+    }
+
+    [Authorize(Roles = Roles.Staff)]
+    [HttpGet("premises")]
+    public async Task<ActionResult> Premises(CancellationToken ct) => Ok(await certificates.PremisesAsync(ct));
+
+    [Authorize(Roles = Roles.Compliance)]
+    [HttpPost("premises")]
+    public async Task<ActionResult> AddPremises(PremisesRequest request, CancellationToken ct) => FromResult(await certificates.AddPremisesAsync(request.Name, request.Address, ct));
+
+    [Authorize(Roles = Roles.Compliance)]
+    [HttpPost("premises/{id:int}/confirm-display")]
+    public async Task<ActionResult> ConfirmDisplay(int id, CancellationToken ct) => FromResult(await certificates.ConfirmDisplayAsync(id, ct));
+
+    [Authorize(Roles = Roles.Compliance)]
+    [HttpPost("premises/{id:int}/close")]
+    public async Task<ActionResult> ClosePremises(int id, CancellationToken ct) => FromResult(await certificates.CloseAsync(id, ct));
 
     private void Touch(LendingRegistration registration)
     {

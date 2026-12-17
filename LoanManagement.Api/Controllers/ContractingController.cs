@@ -117,7 +117,7 @@ public class ContractingController(AppDbContext db, IAccess access, IContracting
         var result = await contracting.SignAsync(
             agreement,
             new SignRequest(request.Method, request.Location, request.Device,
-                HttpContext.Connection.RemoteIpAddress?.ToString(), access.IsStaff, signer), ct);
+                HttpContext.Connection.RemoteIpAddress?.ToString(), access.IsStaff, signer, request.Place, request.PrivateDwellingException), ct);
         if (!result.Ok) return Failure(result);
 
         var loan = await db.Loans.AsNoTracking().Include(l => l.Customer).Include(l => l.LoanProduct).Include(l => l.Schedule)

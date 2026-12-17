@@ -7,22 +7,23 @@ import { AuthService } from '../../core/auth.service';
 import { apiError } from '../../core/errors';
 import {
   BureauChallengeView, BureauEventView, CommunicationView, ComplaintView, ComplianceRunView, ComplianceTestView, DashboardView,
-  DeletionView, ExceptionView, LegalHoldView,
+  DeletionView, ExceptionView, LegalHoldView, OptOutReportView,
 } from '../../core/models';
 import { Badge } from '../../shared/badge';
+import { Inspection } from './inspection';
 
-type Tab = 'dashboard' | 'exceptions' | 'complaints' | 'bureau' | 'marketing' | 'records';
+type Tab = 'dashboard' | 'exceptions' | 'complaints' | 'bureau' | 'marketing' | 'records' | 'inspection';
 
 const SEVERITY_TONE: Record<string, string> = { Critical: 'bad', High: 'bad', Medium: 'warn', Low: 'neutral' };
 
 @Component({
   selector: 'app-compliance-console',
-  imports: [DatePipe, RouterLink, Badge],
+  imports: [DatePipe, RouterLink, Badge, Inspection],
   template: `
     <div class="page">
       <div class="page-header">
         <h1>Compliance console</h1>
-        <span class="sub">The daily tests, complaints, bureau queue, marketing, records and privacy.</span>
+        <span class="sub">The daily tests, complaints, bureau queue, marketing, records, privacy and inspection extracts.</span>
       </div>
       @if (error()) { <div class="alert error">{{ error() }}</div> }
       @if (message()) { <div class="alert success">{{ message() }}</div> }
@@ -223,7 +224,58 @@ const SEVERITY_TONE: Record<string, string> = { Critical: 'bad', High: 'bad', Me
               <button class="btn primary" type="button" [disabled]="busy()" (click)="createItem(title.value, body.value, product.value, channel.value)">Save draft</button>
             </div>
           </div>
+          <div class="card mt">
+            <h2>Marketing choices and breaches</h2>
+            <p class="muted">What consumers chose (telemarketing, list sharing, mass messages, limit increases) and any marketing sent against a choice. A purpose is recorded with the report.</p>
+            <div class="row">
+              <select #op aria-label="Purpose of the report">
+                <option value="">Choose a purpose…</option>
+                @for (p of purposes(); track p) { <option [value]="p">{{ p }}</option> }
+              </select>
+              <button class="btn" type="button" [disabled]="busy() || !op.value" (click)="loadOptOut(op.value)">Show the report</button>
+            </div>
+            @if (optOut(); as r) {
+              <div class="stats mt">
+                <div class="stat"><div class="label">Customers with a choice</div><div class="value">{{ r.customersWithChoices }}</div></div>
+                <div class="stat"><div class="label">Opted out of telemarketing</div><div class="value">{{ r.telemarketing }}</div></div>
+                <div class="stat"><div class="label">Opted out of list sharing</div><div class="value">{{ r.listSharing }}</div></div>
+                <div class="stat"><div class="label">Opted out of mass messages</div><div class="value">{{ r.massMessages }}</div></div>
+                <div class="stat"><div class="label">Declined limit increases</div><div class="value">{{ r.limitIncreases }}</div></div>
+                <div class="stat"><div class="label">Messages blocked by a choice</div><div class="value">{{ r.blockedSends }}</div></div>
+                <div class="stat" [class.bad]="r.breaches.length > 0"><div class="label">Sent in breach</div><div class="value">{{ r.breaches.length }}</div></div>
+              </div>
+              @if (r.breaches.length > 0) {
+                <div class="table-wrap mt">
+                  <h3>Marketing sent in breach of a choice</h3>
+                  <table class="table">
+                    <thead><tr><th>When</th><th>Customer</th><th>What happened</th></tr></thead>
+                    <tbody>@for (b of r.breaches; track b.kind + b.recordId) { <tr class="overdue"><td class="nowrap">{{ b.at | date: 'medium' }}</td><td>{{ b.customerId }}</td><td>{{ b.detail }}</td></tr> }</tbody>
+                  </table>
+                </div>
+              }
+              <div class="table-wrap mt">
+                <h3>Customers who opted out</h3>
+                @if (r.optOuts.length === 0) { <div class="empty">No opt-outs recorded.</div> } @else {
+                  <table class="table">
+                    <thead><tr><th>Customer</th><th>Telemarketing</th><th>List sharing</th><th>Mass messages</th><th>Limit increases</th><th>Chosen</th></tr></thead>
+                    <tbody>
+                      @for (o of r.optOuts; track o.customerId) {
+                        <tr>
+                          <td>{{ o.customer }}<div class="muted">#{{ o.customerId }}</div></td>
+                          <td>{{ o.telemarketing ? 'Opted out' : '' }}</td><td>{{ o.listSharing ? 'Opted out' : '' }}</td>
+                          <td>{{ o.massMessages ? 'Opted out' : '' }}</td><td>{{ o.limitIncreases ? 'Declined' : '' }}</td>
+                          <td class="nowrap">{{ o.chosenAt | date: 'medium' }}<div class="muted">{{ o.channel }}, text {{ o.textVersion }}</div></td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                }
+              </div>
+            }
+          </div>
         }
+
+        @case ('inspection') { <app-inspection /> }
 
         @case ('records') {
           <div class="grid two">
@@ -290,6 +342,7 @@ export class ComplianceConsole implements OnInit {
   protected readonly tabs: { key: Tab; label: string }[] = [
     { key: 'dashboard', label: 'Dashboard' }, { key: 'exceptions', label: 'Exceptions' }, { key: 'complaints', label: 'Complaints' },
     { key: 'bureau', label: 'Credit bureau' }, { key: 'marketing', label: 'Marketing' }, { key: 'records', label: 'Records and privacy' },
+    { key: 'inspection', label: 'Inspection and exports' },
   ];
   protected readonly tab = signal<Tab>('dashboard');
   protected readonly busy = signal(false);
@@ -306,6 +359,8 @@ export class ComplianceConsole implements OnInit {
   protected readonly items = signal<CommunicationView[]>([]);
   protected readonly holds = signal<LegalHoldView[]>([]);
   protected readonly deletions = signal<DeletionView[]>([]);
+  protected readonly purposes = signal<string[]>([]);
+  protected readonly optOut = signal<OptOutReportView | null>(null);
 
   ngOnInit(): void {
     this.reload();
@@ -336,7 +391,10 @@ export class ComplianceConsole implements OnInit {
         this.api.getJson<BureauEventView[]>('bureau/events').subscribe({ next: (v) => this.events.set(v), error: fail });
         this.api.getJson<BureauChallengeView[]>('bureau/challenges').subscribe({ next: (v) => this.challenges.set(v), error: fail });
         break;
-      case 'marketing': this.api.getJson<CommunicationView[]>('communications').subscribe({ next: (v) => this.items.set(v), error: fail }); break;
+      case 'marketing':
+        this.api.getJson<CommunicationView[]>('communications').subscribe({ next: (v) => this.items.set(v), error: fail });
+        this.api.getJson<string[]>('export-purposes').subscribe({ next: (v) => this.purposes.set(v), error: fail });
+        break;
       case 'records':
         this.api.getJson<LegalHoldView[]>('legal-holds').subscribe({ next: (v) => this.holds.set(v), error: fail });
         this.api.getJson<DeletionView[]>('deletion-requests').subscribe({ next: (v) => this.deletions.set(v), error: fail });
@@ -374,6 +432,14 @@ export class ComplianceConsole implements OnInit {
     this.act(this.api.postJson('communications', { kind: 'Advertisement', title, body, loanProductId: Number(product), channel }), 'Draft saved.');
   }
   protected approveItem(id: number): void { this.act(this.api.postJson(`communications/${id}/approve`), 'Approved.'); }
+  protected loadOptOut(purpose: string): void {
+    this.busy.set(true);
+    this.error.set(null);
+    this.api.getJson<OptOutReportView>('marketing/opt-out-report', { purpose }).subscribe({
+      next: (v) => { this.busy.set(false); this.optOut.set(v); },
+      error: (e: unknown) => { this.busy.set(false); this.error.set(apiError(e)); },
+    });
+  }
   protected sendItem(id: number, ids: string): void {
     const customerIds = ids.split(',').map((x) => Number(x.trim())).filter((x) => x > 0);
     this.act(this.api.postJson(`communications/${id}/send`, { customerIds }), 'Sent. Customers who opted out were skipped and recorded.');
