@@ -72,6 +72,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<ExportRecord> ExportRecords => Set<ExportRecord>();
     public DbSet<RegistrationCertificate> RegistrationCertificates => Set<RegistrationCertificate>();
     public DbSet<Premises> Premises => Set<Premises>();
+    public DbSet<SitePage> SitePages => Set<SitePage>();
+    public DbSet<SitePageVersion> SitePageVersions => Set<SitePageVersion>();
     public const string StatementNumberSequence = "StatementNumberSeq";
     public const string SettlementQuoteNumberSequence = "SettlementQuoteNumberSeq";
     public const string DisputeNumberSequence = "DisputeNumberSeq";
@@ -695,6 +697,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.EvidenceReference).HasMaxLength(500);
             e.Property(x => x.Notes).HasMaxLength(1000);
             e.Property(x => x.UpdatedBy).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<SitePage>(e =>
+        {
+            e.Property(x => x.Slug).HasMaxLength(80);
+            e.HasIndex(x => x.Slug).IsUnique();
+        });
+
+        modelBuilder.Entity<SitePageVersion>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.ContentHash).HasMaxLength(64);
+            e.Property(x => x.Author).HasMaxLength(100);
+            e.Property(x => x.ReviewedBy).HasMaxLength(100);
+            e.Property(x => x.ReviewNote).HasMaxLength(500);
+            e.Property(x => x.ReadingGrade).HasPrecision(5, 1);
+            e.HasIndex(x => new { x.SitePageId, x.Version }).IsUnique();
+            e.HasOne<SitePage>().WithMany().HasForeignKey(x => x.SitePageId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ExportRecord>(e =>

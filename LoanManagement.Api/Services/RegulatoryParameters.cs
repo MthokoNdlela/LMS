@@ -73,6 +73,7 @@ public static class ParameterKeys
     public const string BureauSubmitBusinessDays = "bureau.submit_business_days";
     public const string CertificateDisplayCheckDays = "registration.certificate_display_check_days";
     public const string AuditorMaxAccessDays = "access.auditor_max_days";
+    public const string WebsiteMaxReadingGrade = "website.max_reading_grade";
 }
 
 public class ParameterMissingException(string key, DateOnly asAt)

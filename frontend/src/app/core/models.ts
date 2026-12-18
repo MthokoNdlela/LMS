@@ -944,3 +944,33 @@ export interface PremisesItem {
   premises: { id: number; name: string; address: string; isActive: boolean; displayConfirmedOn: string | null; displayConfirmedBy: string | null };
   reminderDue: boolean; reminder: string | null;
 }
+
+// ---- Module 10.1: the public website ----
+export type SitePageKind = 'Marketing' | 'Legal' | 'CompanyInfo';
+export interface PublicPageLink { slug: string; title: string; kind: SitePageKind }
+export interface PublicSite {
+  companyName: string; registeredAddress: string; email: string; phone: string; registrationStatus: string; registrationNumber: string | null;
+  isRegistered: boolean; holding: boolean; isTest: boolean; holdingMessage: string | null; pages: PublicPageLink[]; maxAmount: number; maxTermMonths: number;
+}
+export interface PublicPage { slug: string; title: string; kind: SitePageKind; body: string; version: number; publishedAt: string | null; isPreview: boolean }
+export interface CostInstalment { number: number; dueDate: string; amount: number }
+export interface CostExample {
+  amount: number; termMonths: number; monthlyRatePercent: number; annualEquivalentPercent: number; initiationFee: number; serviceFeePerMonth: number;
+  vatOnFees: number; totalInterest: number; totalCostOfCredit: number; totalRepayable: number; firstInstalment: number;
+  instalments: CostInstalment[]; ruleVersion: string; note: string; calculatedOn: string; isTest: boolean;
+}
+export interface ContentIssue { code: string; message: string }
+export interface SitePageVersionView {
+  version: {
+    id: number; sitePageId: number; version: number; title: string; body: string; contentHash: string; status: string; readingGrade: number;
+    author: string; createdAt: string; reviewedBy: string | null; reviewNote: string | null; publishedAt: string | null;
+  };
+  issues: ContentIssue[];
+}
+export interface SitePageAdminView {
+  page: { id: number; slug: string; kind: SitePageKind; sortOrder: number; isActive: boolean };
+  title: string | null;
+  published: { version: number; publishedAt: string | null } | null;
+  latest: { id: number; version: number; status: string } | null;
+  versions: number;
+}

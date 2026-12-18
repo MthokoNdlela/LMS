@@ -22,7 +22,8 @@ public static class WriteOnce
         [typeof(CreditAgreement)] = [nameof(CreditAgreement.DocumentText), nameof(CreditAgreement.DocumentHash)],
         [typeof(Statement)] = [nameof(Statement.Text), nameof(Statement.Hash), nameof(Statement.OpeningCents), nameof(Statement.ClosingCents)],
         [typeof(DefaultNotice)] = [nameof(DefaultNotice.Text), nameof(DefaultNotice.Hash)],
-        [typeof(SettlementQuote)] = [nameof(SettlementQuote.Text), nameof(SettlementQuote.Hash)]
+        [typeof(SettlementQuote)] = [nameof(SettlementQuote.Text), nameof(SettlementQuote.Hash)],
+        [typeof(SitePageVersion)] = [nameof(SitePageVersion.Title), nameof(SitePageVersion.Body), nameof(SitePageVersion.ContentHash)]
     };
 
     public static bool IsProtected(Type type) => Immutable.Contains(type) || Frozen.ContainsKey(type);

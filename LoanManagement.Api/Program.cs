@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using LoanManagement.Api.Data;
 using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
@@ -49,6 +50,18 @@ builder.Services.AddScoped<ComplianceMonitor>();
 builder.Services.AddScoped<ExtractService>();
 builder.Services.AddScoped<RecordIntegrityService>();
 builder.Services.AddScoped<CertificateService>();
+builder.Services.AddScoped<WebsiteService>();
+
+// Public endpoints are limited per caller. Behind a proxy or CloudFront every visitor can share one address, so the
+// limits are generous and can be set with Security:PublicRequestsPerMinute.
+var publicLimit = builder.Configuration.GetValue("Security:PublicRequestsPerMinute", 120);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("public", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = publicLimit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
 builder.Services.AddSingleton<IBureauAdapter, MockBureauAdapter>();
 builder.Services.Configure<JobOptions>(builder.Configuration.GetSection(JobOptions.Section));
 builder.Services.AddHostedService<DailyJobs>();
@@ -139,6 +152,7 @@ await DataSeeder.EnsureAsync(app.Services, app.Logger);
 app.UseExceptionHandler();
 app.UseHttpsRedirection();
 app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 
 // Auditors have read-only access to everything they can see, and every request they make is logged.

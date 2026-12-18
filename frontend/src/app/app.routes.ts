@@ -3,6 +3,15 @@ import { adminGuard, authGuard, roleGuard } from './core/auth.http';
 import { Shell } from './layout/shell';
 
 export const routes: Routes = [
+  // The public website: no sign-in needed.
+  {
+    path: 'site',
+    loadComponent: () => import('./pages/site/site-layout').then((m) => m.SiteLayout),
+    children: [
+      { path: '', pathMatch: 'full', loadComponent: () => import('./pages/site/site-page').then((m) => m.SitePageView) },
+      { path: ':slug', loadComponent: () => import('./pages/site/site-page').then((m) => m.SitePageView) },
+    ],
+  },
   { path: 'login', loadComponent: () => import('./pages/login/login').then((m) => m.Login) },
   {
     path: '',
@@ -19,6 +28,7 @@ export const routes: Routes = [
       { path: 'compliance/parameters', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/parameters').then((m) => m.ParametersPage) },
       { path: 'compliance/calendar', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/calendar').then((m) => m.CalendarPage) },
       { path: 'compliance/templates', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/templates').then((m) => m.TemplatesPage) },
+      { path: 'compliance/website', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/website').then((m) => m.WebsiteAdmin) },
       { path: 'compliance/models', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/models').then((m) => m.ModelsPage) },
       { path: 'reasons', canActivate: [adminGuard], loadComponent: () => import('./pages/compliance/reasons').then((m) => m.ReasonsPage) },
       { path: 'collections', canActivate: [adminGuard], loadComponent: () => import('./pages/oversight/work-queues').then((m) => m.WorkQueues) },

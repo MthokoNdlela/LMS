@@ -36,6 +36,20 @@ public static class DataSeeder
         if (!await db.DocumentTemplates.AnyAsync()) db.DocumentTemplates.AddRange(Templates());
         if (!await db.ScoringModels.AnyAsync()) db.ScoringModels.Add(BaselineModel());
 
+        if (!await db.SitePages.AnyAsync())
+        {
+            var seeded = WebsiteSeed.Pages().ToList();
+            var pages = seeded.Select(s => new SitePage { Slug = s.Slug, Kind = s.Kind, SortOrder = s.Order }).ToList();
+            db.SitePages.AddRange(pages);
+            await db.SaveChangesAsync();
+            for (var i = 0; i < seeded.Count; i++)
+                db.SitePageVersions.Add(new SitePageVersion
+                {
+                    SitePageId = pages[i].Id, Version = 1, Title = seeded[i].Title, Body = seeded[i].Body,
+                    ContentHash = Services.Hashing.Sha($"{seeded[i].Title}\n{seeded[i].Body}"),
+                    ReadingGrade = Services.Nca.WebsiteContent.ReadingGrade(seeded[i].Body), Author = Seed
+                });
+        }
         await db.SaveChangesAsync();
         if (added > 0) logger.LogInformation("Seeded {Count} regulatory parameters.", added);
     }
@@ -126,6 +140,7 @@ public static class DataSeeder
         yield return P(RecordsRetentionYears, "Records retention, period applied (cautious until the compliance officer sets it)", "Records", num, "5", "years", "Regulations 55 and 56; FICA; Prescription Act", confirm);
         yield return P(CertificateDisplayCheckDays, "How often staff confirm the registration certificate is on display at each premises", "Records", num, "90", "days", "Section 52(1); company policy", confirm, false);
         yield return P(AuditorMaxAccessDays, "Longest period of access given to an auditor or inspector in one grant", "Access", num, "90", "days", "Section 68; company policy", confirm, false);
+        yield return P(WebsiteMaxReadingGrade, "Highest reading grade allowed for public marketing pages", "Website", dec, "10", "grade", "Section 64 (plain language); company policy", confirm, false);
         yield return P(Form39AnnualDueMonth, "Form 39 statistical return, annual due month", "Returns", num, "2", "month", "Regulation 64", verified);
         yield return P(Form39AnnualDueDay, "Form 39 statistical return, annual due day", "Returns", num, "15", "day", "Regulation 64", verified);
         yield return P(Form39QuarterlyDisbursementThreshold, "Form 39 becomes quarterly above these annual disbursements", "Returns", dec, "15000000", "ZAR", "Regulation 64", verified);

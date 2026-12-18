@@ -26,6 +26,8 @@ import { humanize } from '../core/format';
             <a routerLink="/compliance/registration" routerLinkActive="active">Registration</a>
             <a routerLink="/compliance/parameters" routerLinkActive="active">Legal parameters</a>
             <a routerLink="/compliance/templates" routerLinkActive="active">Document templates</a>
+            <a routerLink="/compliance/website" routerLinkActive="active">Website content</a>
+            <a routerLink="/site" target="_blank" rel="noopener">View the public site</a>
             <a routerLink="/compliance/models" routerLinkActive="active">Scoring models</a>
             <a routerLink="/compliance/calendar" routerLinkActive="active">Calendar &amp; business days</a>
             @if (auth.canViewAudit()) {
