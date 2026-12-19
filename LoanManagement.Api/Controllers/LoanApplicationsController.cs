@@ -17,6 +17,7 @@ public class LoanApplicationsController(
     AppDbContext db, ICurrentUser user, IAccess access, ILendingGate gate, IOrigination origination) : ApiControllerBase
 {
     public const string DeclarationVersion = "DECL-1.0";
+    private const string UseJourney = "Please use the online application to apply, so every check is done in the right order. Start at /apply.";
 
     private IQueryable<LoanApplication> Applications =>
         db.LoanApplications.Include(a => a.Customer).Include(a => a.LoanProduct).Include(a => a.Loan);
@@ -49,6 +50,7 @@ public class LoanApplicationsController(
     [HttpPost]
     public async Task<ActionResult<LoanApplicationResponse>> Create(LoanApplicationRequest request, CancellationToken ct)
     {
+        if (!access.IsStaff) return ConflictProblem(UseJourney);
         if (await LendingBlocked(ct) is { } blocked) return blocked;
 
         // An Applicant always applies as themselves, whatever customer id the request carries.
@@ -89,6 +91,7 @@ public class LoanApplicationsController(
     [HttpPut("{id:int}")]
     public async Task<ActionResult<LoanApplicationResponse>> Update(int id, LoanApplicationRequest request, CancellationToken ct)
     {
+        if (!access.IsStaff) return ConflictProblem(UseJourney);
         var application = await Applications.FirstOrDefaultAsync(a => a.Id == id, ct);
         if (application is null || !await access.CanAccessCustomerAsync(application.CustomerId, ct)) return NotFound();
         if (application.Status != ApplicationStatus.Draft) return ConflictProblem("Only draft applications can be edited.");
@@ -112,6 +115,7 @@ public class LoanApplicationsController(
     [HttpPost("{id:int}/submit")]
     public async Task<ActionResult<LoanApplicationResponse>> Submit(int id, CancellationToken ct)
     {
+        if (!access.IsStaff) return ConflictProblem(UseJourney);
         if (await LendingBlocked(ct) is { } blocked) return blocked;
 
         var application = await Applications.FirstOrDefaultAsync(a => a.Id == id, ct);

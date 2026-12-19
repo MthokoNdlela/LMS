@@ -43,3 +43,17 @@ export const roleGuard =
     if (auth.hasRole(...roles)) return true;
     return inject(Router).createUrlTree([auth.isAdmin() ? '/dashboard' : '/home']);
   };
+
+// The online application journey is for applicants. Staff use the staff application form.
+export const applicantGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  if (!auth.isAdmin()) return true;
+  return inject(Router).createUrlTree(['/dashboard']);
+};
+
+// The old application form stays for staff. An applicant who follows an old link is sent to the online application.
+export const staffFormGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  if (auth.isAdmin()) return true;
+  return inject(Router).createUrlTree(['/apply']);
+};

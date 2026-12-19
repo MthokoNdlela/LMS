@@ -21,6 +21,7 @@ public class FakeNumbers : INumbers
     public Task<string> QuotationAsync(CancellationToken ct) => Task.FromResult($"QT-{++_n:D6}");
     public Task<string> AgreementAsync(CancellationToken ct) => Task.FromResult($"AG-{++_n:D6}");
     public Task<string> LoanAsync(CancellationToken ct) => Task.FromResult($"LN-{++_n:D6}");
+    public Task<string> ApplicationAsync(CancellationToken ct) => Task.FromResult($"APP-J{++_n:D5}");
 }
 
 // Everything needed to run an application from submission to a signed agreement against an in-memory database.
@@ -88,7 +89,7 @@ public class OriginationHarness
         Contracting = new Contracting(
             Db, Origination, gate, parameters, new BusinessDays(Db), user,
             Options.Create(new CompanyOptions { Name = "Test Lender (Pty) Ltd", RegisteredAddress = "10 Church Street, Durban" }),
-            new FakeNumbers(), new MockESignatureProvider(), new Templates(Db), Delivery);
+            new FakeNumbers(), new MockESignatureProvider(), new Templates(Db), Delivery, new OtpService(Db, new MockMessageSender(), gate));
     }
 
     private CustomerDocument Doc(DocumentType type) => new()
@@ -108,11 +109,28 @@ public class OriginationHarness
     public static int[] CorrectAnswers(UnderstandingCheck check) =>
         JsonDocument.Parse(check.QuestionsJson).RootElement.EnumerateArray().Select(q => q.GetProperty("correctIndex").GetInt32()).ToArray();
 
+    // The explicit acceptance, the insurance choice and the marketing screen that a website agreement needs.
+    public async Task CompleteWebsiteStepsAsync(Quotation quotation, InsuranceCover insurance)
+    {
+        quotation.OpenedAt = DateTime.UtcNow;
+        quotation.ViewedInFullAt = DateTime.UtcNow;
+        quotation.ConsumerAcceptedAt = DateTime.UtcNow;
+        Db.InsuranceChoices.Add(new InsuranceChoice
+        {
+            LoanApplicationId = Application.Id, QuotationId = quotation.Id, Cover = insurance, ChosenBy = "test",
+            Choice = insurance == InsuranceCover.None ? InsuranceChoiceKind.Declined : InsuranceChoiceKind.LenderPolicy
+        });
+        if (!await Db.JourneyStepRecords.AnyAsync(s => s.LoanApplicationId == Application.Id))
+            Db.JourneyStepRecords.Add(new JourneyStepRecord { LoanApplicationId = Application.Id, Step = JourneyStep.Marketing, CompletedBy = "test" });
+        await Db.SaveChangesAsync();
+    }
+
     public async Task<CreditAgreement> ApprovedToAgreementAsync(InsuranceCover insurance = InsuranceCover.None)
     {
         await SubmitAsync();
         var quote = await Contracting.CreateQuotationAsync(Application, insurance, default);
         Assert.True(quote.Ok, quote.Error);
+        if (Application.Channel == ApplicationChannel.Website) await CompleteWebsiteStepsAsync(quote.Value!, insurance);
         var check = await Contracting.StartUnderstandingAsync(Application, default);
         var graded = await Contracting.SubmitAnswersAsync(Application, CorrectAnswers(check.Value!), default);
         Assert.True(graded.Value!.Passed);

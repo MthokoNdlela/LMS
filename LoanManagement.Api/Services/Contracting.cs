@@ -18,7 +18,7 @@ public record QuestionView(int Id, string Text, IReadOnlyList<string> Options);
 
 public record SignRequest(
     string Method, string? Location, string? Device, string? IpAddress, bool IsStaff, string SignerName,
-    SigningPlace? Place = null, string? PrivateDwellingException = null);
+    SigningPlace? Place = null, string? PrivateDwellingException = null, int? UserId = null, string? StepUpToken = null);
 
 public interface IContracting
 {
@@ -35,7 +35,7 @@ public interface IContracting
 public class Contracting(
     AppDbContext db, IOrigination origination, ILendingGate gate, IRegulatoryParameters parameters, IBusinessDays businessDays,
     ICurrentUser user, IOptions<CompanyOptions> company, INumbers numbers, IESignatureProvider signatures,
-    ITemplates templates, IDelivery delivery) : IContracting
+    ITemplates templates, IDelivery delivery, OtpService otp) : IContracting
 {
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -148,6 +148,7 @@ public class Contracting(
             quotation.DocumentText = document.Text;
             quotation.DocumentHash = document.Hash;
             quotation.TemplateVersion = document.TemplateVersion;
+            quotation.PriceHash = QuotationPrice.Hash(quotation);
         }
         catch (DocumentFieldMissingException ex)
         {
@@ -179,6 +180,9 @@ public class Contracting(
         if (existing is not null) return ServiceResult<UnderstandingCheck>.Success(existing);
 
         var questions = BuildQuestions(quotation);
+        var count = Math.Clamp(
+            (await parameters.GetAsync(PolicyComprehensionQuestionCount, Today, ct))?.Value is { } v && int.TryParse(v, out var n) ? n : 4, 3, 5);
+        questions = questions.Take(count).ToList();
         var check = new UnderstandingCheck
         {
             LoanApplication = app,
@@ -295,7 +299,10 @@ public class Contracting(
                 [(q.TermMonths + 1).ToString(), (q.TermMonths > 1 ? q.TermMonths - 1 : q.TermMonths + 2).ToString()]),
             ("What happens if you miss a payment?",
                 "I am in default. Only charges allowed by law can be added, and they can never be more than the unpaid loan amount.",
-                ["Nothing happens. The payment is simply cancelled.", "The loan is cancelled and I owe nothing more."])
+                ["Nothing happens. The payment is simply cancelled.", "The loan is cancelled and I owe nothing more."]),
+            ("What is the interest rate on your loan each month?", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{q.MonthlyRatePercent:0.##}%"),
+                [string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{q.MonthlyRatePercent + 2m:0.##}%"),
+                 string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Math.Max(0.5m, q.MonthlyRatePercent - 1m):0.##}%")])
         };
 
         var result = new List<StoredQuestion>();
@@ -330,6 +337,11 @@ public class Contracting(
         var check = await db.UnderstandingChecks.AsNoTracking().FirstOrDefaultAsync(u => u.QuotationId == quotation.Id, ct);
         if (check is null || !(check.Passed == true || check.StaffCleared == true))
             return ServiceResult<CreditAgreement>.Fail("The understanding step must be completed before the agreement is created.");
+
+        // On the website the three screens and the explicit acceptance are enforced here, so calling this endpoint
+        // directly cannot skip any of them.
+        if (app.Channel == ApplicationChannel.Website && await WebsiteStepsMissingAsync(app, quotation, ct) is { Count: > 0 } missingSteps)
+            return ServiceResult<CreditAgreement>.Fail($"Before the agreement can be made: {string.Join(" ", missingSteps)}", 422);
 
         // The pricing check runs again against today's limits, using the locked quoted price.
         var today = Today;
@@ -416,6 +428,10 @@ public class Contracting(
             var owner = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.CustomerId == app.CustomerId, ct);
             if (ConsumerService.MissingBeforeSigning(app.Customer, owner) is { Count: > 0 } missing)
                 return ServiceResult<Loan>.Fail($"Before you can sign: {string.Join(" ", missing)}", 422);
+
+            // The terms to be signed must be exactly the terms that were quoted.
+            if (AgreementConsistency.Check(quotation, agreement) is { Count: > 0 } changed)
+                return ServiceResult<Loan>.Fail($"This agreement cannot be signed because it no longer matches your quotation. {changed[0]}", 409);
         }
 
         object evidence;
@@ -434,6 +450,16 @@ public class Contracting(
 
             if (signatures.IsMock && !gateResult.IsTest)
                 return ServiceResult<Loan>.Fail("No qualifying advanced electronic signature provider is connected, so the agreement cannot be signed in production.");
+
+            // On the website the whole agreement must have been opened, and a fresh one-time code proves it is the
+            // consumer signing. The code is used only after every other check has passed.
+            if (app.Channel == ApplicationChannel.Website)
+            {
+                if (agreement.ViewedInFullAt is null)
+                    return ServiceResult<Loan>.Fail("Open and read every section of the agreement before you sign.", 422);
+                if (request.UserId is null || !await otp.ConsumeStepUpAsync(request.UserId.Value, request.StepUpToken, ct))
+                    return ServiceResult<Loan>.Fail("Confirm it is you with a security code before you sign.", 403);
+            }
 
             var outcome = await signatures.SignAsync(
                 new SignatureRequest(agreement.DocumentHash, request.SignerName, maskedId, request.IpAddress, request.Device), ct);
@@ -510,7 +536,42 @@ public class Contracting(
         await delivery.SendAsync(consumer, app.Id, Delivery.AgreementCopy, agreement.Id, agreement.DocumentHash,
             $"Your agreement {agreement.AgreementNumber}", agreement.DocumentText, false, ct);
         await db.SaveChangesAsync(ct);
+        if (app.Channel == ApplicationChannel.Website) await AddToDocumentLibraryAsync(agreement, consumer, ct);
         return ServiceResult<Loan>.Success(loan);
+    }
+
+    // The signed agreement goes into the consumer's own document library, as a copy they can download at any time.
+    private async Task AddToDocumentLibraryAsync(CreditAgreement agreement, Customer customer, CancellationToken ct)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(agreement.DocumentText);
+        var document = new CustomerDocument
+        {
+            CustomerId = customer.Id, Type = DocumentType.SignedAgreement, FileName = $"{agreement.AgreementNumber}.txt", ContentType = "text/plain",
+            StorageReference = $"agreement:{agreement.Id}", Status = DocumentStatus.Verified, HasContent = true, SizeBytes = bytes.Length,
+            ContentHash = agreement.DocumentHash, ReviewedBy = "system", ReviewedAt = DateTime.UtcNow, LoanApplicationId = agreement.LoanApplicationId
+        };
+        db.CustomerDocuments.Add(document);
+        await db.SaveChangesAsync(ct);
+        db.CustomerDocumentContents.Add(new CustomerDocumentContent { CustomerDocumentId = document.Id, Content = bytes });
+        db.Audit("CustomerDocument.AgreementFiled", document, $"{agreement.AgreementNumber} added to the document library");
+        await db.SaveChangesAsync(ct);
+    }
+
+    // What a website application still has to do before an agreement may be made (requirements 10.5 and 10.6).
+    private async Task<List<string>> WebsiteStepsMissingAsync(LoanApplication app, Quotation quotation, CancellationToken ct)
+    {
+        var missing = new List<string>();
+        if (quotation.ConsumerAcceptedAt is null) missing.Add("Accept the quotation.");
+
+        var choice = await db.InsuranceChoices.AsNoTracking().Where(c => c.QuotationId == quotation.Id)
+            .OrderByDescending(c => c.ChosenAt).ThenByDescending(c => c.Id).FirstOrDefaultAsync(ct);
+        if (choice is null) missing.Add("Choose your insurance option.");
+        else if ((choice.Choice == InsuranceChoiceKind.LenderPolicy) != (quotation.Insurance != InsuranceCover.None))
+            missing.Add("Your insurance choice does not match the quotation. Choose again.");
+
+        if (!await db.JourneyStepRecords.AnyAsync(s => s.LoanApplicationId == app.Id && s.Step == JourneyStep.Marketing, ct))
+            missing.Add("Choose your marketing options.");
+        return missing;
     }
 
     // Pays off the replaced loan with a settlement payment. Interest and fees that are not yet earned are not charged.

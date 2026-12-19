@@ -16,7 +16,7 @@ import { Badge } from '../../shared/badge';
       <div class="page-header">
         <h1>My account</h1>
         <span class="spacer"></span>
-        @if (customer()) { <a class="btn primary" routerLink="/applications/new">Apply for a loan</a> }
+        @if (customer()) { <a class="btn primary" routerLink="/apply">Apply for a loan</a> }
       </div>
 
       @if (error()) { <div class="alert error">{{ error() }}</div> }

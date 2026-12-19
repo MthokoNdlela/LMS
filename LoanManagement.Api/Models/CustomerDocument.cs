@@ -8,7 +8,8 @@ public enum DocumentType
     Payslip,
     BankStatement,
     FinancialStatement,
-    Other
+    Other,
+    SignedAgreement
 }
 
 public enum DocumentStatus
@@ -18,7 +19,8 @@ public enum DocumentStatus
     Rejected
 }
 
-// Metadata only: StorageReference points at the file in external storage; no file bytes live in the database.
+// The file bytes of an uploaded document live in CustomerDocumentContent, so listing documents never loads them.
+// Metadata-only documents (added by staff) have no content row and point at external storage.
 public class CustomerDocument
 {
     public int Id { get; set; }
@@ -30,6 +32,14 @@ public class CustomerDocument
     public string StorageReference { get; set; } = string.Empty;
     public DocumentStatus Status { get; set; } = DocumentStatus.Pending;
     public string? ReviewNotes { get; set; }
+
+    // Set when the file itself was uploaded (requirement 10.3): size, SHA-256 and the malware scan that cleared it.
+    public bool HasContent { get; set; }
+    public long SizeBytes { get; set; }
+    public string? ContentHash { get; set; }
+    public string? ScanProvider { get; set; }
+    public DateTime? ScannedAt { get; set; }
+    public int? LoanApplicationId { get; set; }
 
     // Gross monthly income shown by an income document, entered by the credit officer who verified it.
     public decimal? DocumentedMonthlyIncome { get; set; }

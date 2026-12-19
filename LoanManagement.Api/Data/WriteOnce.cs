@@ -12,13 +12,14 @@ public static class WriteOnce
     private static readonly HashSet<Type> Immutable =
     [
         typeof(CommunicationSend), typeof(DecisionRecord), typeof(ExportRecord), typeof(LoanStateChange),
-        typeof(Disclosure), typeof(ConsentRecord), typeof(MarketingPreference), typeof(RegistrationCertificate), typeof(PreferenceRecord)
+        typeof(Disclosure), typeof(ConsentRecord), typeof(MarketingPreference), typeof(RegistrationCertificate), typeof(PreferenceRecord),
+        typeof(OutcomeView), typeof(InsuranceChoice), typeof(JourneyStepRecord), typeof(DocumentUploadAttempt)
     ];
 
     // Rows whose state moves on, but whose document text and hash are fixed once they are stored.
     private static readonly Dictionary<Type, string[]> Frozen = new()
     {
-        [typeof(Quotation)] = [nameof(Quotation.DocumentText), nameof(Quotation.DocumentHash)],
+        [typeof(Quotation)] = [nameof(Quotation.DocumentText), nameof(Quotation.DocumentHash), nameof(Quotation.PriceHash)],
         [typeof(CreditAgreement)] = [nameof(CreditAgreement.DocumentText), nameof(CreditAgreement.DocumentHash)],
         [typeof(Statement)] = [nameof(Statement.Text), nameof(Statement.Hash), nameof(Statement.OpeningCents), nameof(Statement.ClosingCents)],
         [typeof(DefaultNotice)] = [nameof(DefaultNotice.Text), nameof(DefaultNotice.Hash)],

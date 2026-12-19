@@ -59,9 +59,9 @@ public class DocumentReviewRequest
 public record DocumentResponse(
     int Id, int CustomerId, DocumentType Type, string FileName, string? ContentType, string StorageReference,
     DocumentStatus Status, string? ReviewNotes, DateTime UploadedAt, DateTime? ReviewedAt, string? ReviewedBy,
-    decimal? DocumentedMonthlyIncome)
+    decimal? DocumentedMonthlyIncome, bool HasContent = false, long SizeBytes = 0, string? ContentHash = null, DateTime? ScannedAt = null)
 {
     public static DocumentResponse From(CustomerDocument d) =>
         new(d.Id, d.CustomerId, d.Type, d.FileName, d.ContentType, d.StorageReference, d.Status,
-            d.ReviewNotes, d.UploadedAt, d.ReviewedAt, d.ReviewedBy, d.DocumentedMonthlyIncome);
+            d.ReviewNotes, d.UploadedAt, d.ReviewedAt, d.ReviewedBy, d.DocumentedMonthlyIncome, d.HasContent, d.SizeBytes, d.ContentHash, d.ScannedAt);
 }

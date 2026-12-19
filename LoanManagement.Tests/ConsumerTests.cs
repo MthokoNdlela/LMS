@@ -663,7 +663,10 @@ public class WebsiteSigningRequirementTests
     [Fact]
     public async Task A_website_agreement_cannot_be_signed_until_the_default_notice_choice_is_made()
     {
-        var h = new OriginationHarness();
+        var consumers = new ConsumerHarness();
+        var h = consumers.H;
+        var user = await consumers.RegisterAsync();
+        await consumers.VerifyBothAsync(user);
         h.Application.Channel = ApplicationChannel.Website;
         await h.Db.SaveChangesAsync();
         var agreement = await h.ApprovedToAgreementAsync();
@@ -675,7 +678,14 @@ public class WebsiteSigningRequirementTests
 
         h.Customer.Section129Delivery = Section129Delivery.RegisteredMail;
         await h.Db.SaveChangesAsync();
-        var signed = await h.Contracting.SignAsync(agreement, new SignRequest("AdvancedElectronic", null, "d", "1.2.3.4", false, "Thandi Nkosi"), default);
+
+        // On the website the whole agreement must have been opened and a fresh one-time code is needed (requirement 10.7).
+        var unread = await h.Contracting.SignAsync(agreement, new SignRequest("AdvancedElectronic", null, "d", "1.2.3.4", false, "Thandi Nkosi"), default);
+        Assert.Equal(422, unread.Status);
+        agreement.ViewedInFullAt = DateTime.UtcNow;
+        await h.Db.SaveChangesAsync();
+
+        var signed = await h.Contracting.SignAsync(agreement, new SignRequest("AdvancedElectronic", null, "d", "1.2.3.4", false, "Thandi Nkosi", UserId: user.Id, StepUpToken: await consumers.StepUpTokenAsync(user)), default);
         Assert.True(signed.Ok, signed.Error);
     }
 

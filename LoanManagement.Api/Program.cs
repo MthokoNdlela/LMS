@@ -53,6 +53,10 @@ builder.Services.AddScoped<CertificateService>();
 builder.Services.AddScoped<WebsiteService>();
 builder.Services.AddScoped<OtpService>();
 builder.Services.AddScoped<ConsumerService>();
+builder.Services.AddScoped<JourneyService>();
+builder.Services.AddScoped<WebContractingService>();
+builder.Services.AddScoped<DocumentUploadService>();
+builder.Services.AddSingleton<IMalwareScanner, MockMalwareScanner>();
 builder.Services.AddSingleton<IIdentityVerifier, MockIdentityVerifier>();
 
 // Sign-up, one-time PIN and recovery endpoints get a tighter limit than the public pages.

@@ -77,6 +77,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<OneTimePin> OneTimePins => Set<OneTimePin>();
     public DbSet<PreferenceRecord> PreferenceRecords => Set<PreferenceRecord>();
     public DbSet<DuplicateCandidate> DuplicateCandidates => Set<DuplicateCandidate>();
+    public DbSet<CustomerDocumentContent> CustomerDocumentContents => Set<CustomerDocumentContent>();
+    public DbSet<DocumentUploadAttempt> DocumentUploadAttempts => Set<DocumentUploadAttempt>();
+    public DbSet<ReapplicationWaiver> ReapplicationWaivers => Set<ReapplicationWaiver>();
+    public DbSet<OutcomeView> OutcomeViews => Set<OutcomeView>();
+    public DbSet<LowerAmountOffer> LowerAmountOffers => Set<LowerAmountOffer>();
+    public DbSet<InsuranceChoice> InsuranceChoices => Set<InsuranceChoice>();
+    public DbSet<JourneyStepRecord> JourneyStepRecords => Set<JourneyStepRecord>();
     public const string StatementNumberSequence = "StatementNumberSeq";
     public const string SettlementQuoteNumberSequence = "SettlementQuoteNumberSeq";
     public const string DisputeNumberSequence = "DisputeNumberSeq";
@@ -401,6 +408,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.StorageReference).HasMaxLength(500);
             e.Property(x => x.ReviewNotes).HasMaxLength(500);
             e.Property(x => x.ReviewedBy).HasMaxLength(100);
+            e.Property(x => x.ContentHash).HasMaxLength(64);
+            e.Property(x => x.ScanProvider).HasMaxLength(100);
             e.HasOne(x => x.Customer).WithMany(c => c.Documents)
                 .HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.CustomerId, x.Type });
@@ -440,6 +449,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.DecisionReason).HasMaxLength(1000);
             e.Property(x => x.DecisionReasonCode).HasMaxLength(50);
             e.Property(x => x.DeclarationVersion).HasMaxLength(30);
+            e.Property(x => x.IpAddress).HasMaxLength(64);
+            e.Property(x => x.UserAgent).HasMaxLength(512);
+            e.Property(x => x.SubmissionKey).HasMaxLength(64);
             e.Property(x => x.PayPeriodIncomesJson).HasMaxLength(500);
             e.Property(x => x.BusinessBasis).HasMaxLength(1000);
             e.HasIndex(x => x.ApplicationNumber).IsUnique();
@@ -488,6 +500,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.DocumentHash).HasMaxLength(64);
             e.Property(x => x.CreatedBy).HasMaxLength(100);
             e.Property(x => x.TemplateVersion).HasMaxLength(100);
+            e.Property(x => x.PriceHash).HasMaxLength(64);
             e.HasIndex(x => x.QuotationNumber).IsUnique();
             e.HasIndex(x => new { x.LoanApplicationId, x.Status });
             e.HasOne(x => x.LoanApplication).WithMany(a => a.Quotations)
@@ -729,6 +742,63 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.ReviewedBy).HasMaxLength(100);
             e.Property(x => x.Note).HasMaxLength(500);
             e.HasIndex(x => new { x.CustomerId, x.OtherCustomerId, x.Reason });
+        });
+
+        modelBuilder.Entity<CustomerDocumentContent>(e =>
+        {
+            e.HasKey(x => x.CustomerDocumentId);
+            e.Property(x => x.Content).HasColumnType("varbinary(max)");
+            e.HasOne<CustomerDocument>().WithOne().HasForeignKey<CustomerDocumentContent>(x => x.CustomerDocumentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DocumentUploadAttempt>(e =>
+        {
+            e.Property(x => x.FileName).HasMaxLength(260);
+            e.Property(x => x.ClaimedContentType).HasMaxLength(100);
+            e.Property(x => x.Sha256).HasMaxLength(64);
+            e.Property(x => x.Detail).HasMaxLength(500);
+            e.Property(x => x.ScanProvider).HasMaxLength(100);
+            e.Property(x => x.UploadedBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.CustomerId, x.At });
+        });
+
+        modelBuilder.Entity<ReapplicationWaiver>(e =>
+        {
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.WaivedBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.CustomerId, x.UsedAt });
+        });
+
+        modelBuilder.Entity<OutcomeView>(e =>
+        {
+            e.Property(x => x.State).HasMaxLength(30);
+            e.Property(x => x.MessageText).HasMaxLength(1000);
+            e.HasIndex(x => new { x.LoanApplicationId, x.ViewedAt });
+        });
+
+        modelBuilder.Entity<LowerAmountOffer>(e =>
+        {
+            e.Property(x => x.Basis).HasMaxLength(500);
+            e.HasIndex(x => new { x.LoanApplicationId, x.Status });
+            e.HasOne(x => x.LoanApplication).WithMany().HasForeignKey(x => x.LoanApplicationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<InsuranceChoice>(e =>
+        {
+            e.Property(x => x.WordingVersion).HasMaxLength(30);
+            e.Property(x => x.Form21Hash).HasMaxLength(64);
+            e.Property(x => x.OwnInsurer).HasMaxLength(200);
+            e.Property(x => x.OwnPolicyNumber).HasMaxLength(100);
+            e.Property(x => x.FormsHash).HasMaxLength(64);
+            e.Property(x => x.ChosenBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.LoanApplicationId, x.QuotationId });
+        });
+
+        modelBuilder.Entity<JourneyStepRecord>(e =>
+        {
+            e.Property(x => x.Detail).HasMaxLength(500);
+            e.Property(x => x.CompletedBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.LoanApplicationId, x.Step });
         });
 
         modelBuilder.Entity<SitePage>(e =>

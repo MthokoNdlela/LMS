@@ -74,6 +74,12 @@ public static class ParameterKeys
     public const string CertificateDisplayCheckDays = "registration.certificate_display_check_days";
     public const string AuditorMaxAccessDays = "access.auditor_max_days";
     public const string WebsiteMaxReadingGrade = "website.max_reading_grade";
+    public const string JourneyMaxOpenApplications = "journey.max_open_applications";
+    public const string JourneyReapplyWaitDays = "journey.reapply_wait_days_after_decline";
+    public const string JourneyReferralResponseBusinessDays = "journey.referral_response_business_days";
+    public const string JourneySessionTimeoutMinutes = "journey.session_timeout_minutes";
+    public const string PolicyComprehensionQuestionCount = "policy.comprehension_question_count";
+    public const string InsuranceLenderCommissionPercent = "credit_life.lender_commission_percent";
 }
 
 public class ParameterMissingException(string key, DateOnly asAt)

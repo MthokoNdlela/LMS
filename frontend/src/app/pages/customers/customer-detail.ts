@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { Api } from '../../core/api';
 import { AuthService } from '../../core/auth.service';
-import { apiError } from '../../core/errors';
+import { apiError, apiErrorFromBlob } from '../../core/errors';
 import { blankToNull, today } from '../../core/format';
 import {
   Customer, CustomerDocument, DEBT_REVIEW_SOURCES, DEBT_REVIEW_STATUSES, DOCUMENT_TYPES, DebtReviewSource, DebtReviewStatus,
@@ -179,6 +179,9 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
                           <button class="btn sm good" type="button" (click)="review(d, 'Verified')">Verify</button>
                           <button class="btn sm danger" type="button" (click)="startReject(d)">Reject</button>
                         }
+                        @if (d.hasContent) {
+                          <button class="btn sm" type="button" (click)="downloadDocument(d)">Download</button>
+                        }
                         @if (d.status !== 'Verified') {
                           <button class="btn sm" type="button" (click)="removeDocument(d)">Delete</button>
                         }
@@ -201,6 +204,16 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
             </div>
           }
 
+          <h3>Upload a file</h3>
+          <p class="muted">PDF, PNG or JPEG, up to 5 MB. The file type is checked and the file is scanned before it is kept. Staff review it before it counts as evidence.</p>
+          <div class="row">
+            <select #upType aria-label="Document type">
+              @for (t of documentTypes; track t) { <option [value]="t">{{ t | humanize }}</option> }
+            </select>
+            <input #upFile type="file" accept=".pdf,.png,.jpg,.jpeg" aria-label="File to upload" />
+            <button class="btn" type="button" (click)="uploadDocument(c.id, upType.value, upFile)">Upload</button>
+          </div>
+
           <h3>Add document</h3>
           <form [formGroup]="docForm" (ngSubmit)="addDocument(c.id)">
             <div class="form-grid">
@@ -216,6 +229,18 @@ import { HumanizePipe } from '../../shared/humanize.pipe';
             <div class="actions"><button class="btn primary" type="submit">Add document</button></div>
           </form>
         </div>
+
+        @if (canVerify()) {
+          <div class="card">
+            <h2>Waiting period after a decline</h2>
+            <p class="muted">After a decline a person must wait before applying again on the website. If there is a good reason, you can waive the wait once. It is recorded with your name and reason.</p>
+            @if (waiverMessage()) { <div class="alert success" role="status">{{ waiverMessage() }}</div> }
+            <div class="row">
+              <input #waiverReason class="grow" placeholder="Why is the waiting period being waived? (at least 10 characters)" aria-label="Reason for waiving the waiting period" />
+              <button class="btn" type="button" (click)="waive(c.id, waiverReason.value)">Waive the waiting period</button>
+            </div>
+          </div>
+        }
 
         <div class="grid two">
           <div class="card">
@@ -308,6 +333,17 @@ export class CustomerDetail implements OnInit {
     date: [today(), Validators.required],
     reference: [''],
   });
+
+  protected readonly waiverMessage = signal<string | null>(null);
+
+  protected waive(customerId: number, reason: string): void {
+    this.error.set(null);
+    this.waiverMessage.set(null);
+    this.api.postJson(`journey-staff/customers/${customerId}/reapply-waiver`, { reason }).subscribe({
+      next: () => this.waiverMessage.set('The waiting period is waived for this person\'s next application.'),
+      error: (e: unknown) => this.error.set(apiError(e)),
+    });
+  }
 
   protected canVerify(): boolean {
     return this.auth.hasRole('Administrator', 'CreditOfficer');
@@ -412,6 +448,33 @@ export class CustomerDetail implements OnInit {
         this.documentedIncome.reset(null);
         this.refreshDocuments(document.customerId);
       },
+      error: (e: unknown) => this.error.set(apiError(e)),
+    });
+  }
+
+  protected downloadDocument(document: CustomerDocument): void {
+    this.api.getBlob(`customers/${document.customerId}/documents/${document.id}/content`).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = window.document.createElement('a');
+        a.href = url;
+        a.download = document.fileName;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      error: (e: unknown) => void apiErrorFromBlob(e).then((m) => this.error.set(m)),
+    });
+  }
+
+  protected uploadDocument(customerId: number, type: string, input: HTMLInputElement): void {
+    const file = input.files?.[0];
+    if (!file) { this.error.set('Choose a file first.'); return; }
+    if (file.size > 5 * 1024 * 1024) { this.error.set('That file is larger than 5 MB.'); return; }
+    const body = new FormData();
+    body.append('type', type);
+    body.append('file', file, file.name);
+    this.api.upload<CustomerDocument>(`customers/${customerId}/documents/upload`, body).subscribe({
+      next: () => { input.value = ''; this.refreshDocuments(customerId); },
       error: (e: unknown) => this.error.set(apiError(e)),
     });
   }

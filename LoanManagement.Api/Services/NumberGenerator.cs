@@ -9,10 +9,12 @@ public interface INumbers
     Task<string> QuotationAsync(CancellationToken ct);
     Task<string> AgreementAsync(CancellationToken ct);
     Task<string> LoanAsync(CancellationToken ct);
+    Task<string> ApplicationAsync(CancellationToken ct);
 }
 
 public class SqlNumbers(AppDbContext db) : INumbers
 {
+    public Task<string> ApplicationAsync(CancellationToken ct) => NumberGenerator.NextApplicationNumber(db, ct);
     public Task<string> QuotationAsync(CancellationToken ct) => NumberGenerator.NextQuotationNumber(db, ct);
     public Task<string> AgreementAsync(CancellationToken ct) => NumberGenerator.NextAgreementNumber(db, ct);
     public Task<string> LoanAsync(CancellationToken ct) => NumberGenerator.NextLoanNumber(db, ct);

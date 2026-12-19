@@ -141,6 +141,12 @@ public static class DataSeeder
         yield return P(CertificateDisplayCheckDays, "How often staff confirm the registration certificate is on display at each premises", "Records", num, "90", "days", "Section 52(1); company policy", confirm, false);
         yield return P(AuditorMaxAccessDays, "Longest period of access given to an auditor or inspector in one grant", "Access", num, "90", "days", "Section 68; company policy", confirm, false);
         yield return P(WebsiteMaxReadingGrade, "Highest reading grade allowed for public marketing pages", "Website", dec, "10", "grade", "Section 64 (plain language); company policy", confirm, false);
+        yield return P(JourneyMaxOpenApplications, "Most open applications one person may have at the same time", "Website", num, "1", "applications", "Company policy; requirement 10.3", verified, false);
+        yield return P(JourneyReapplyWaitDays, "Waiting period before a person can apply again after a decline", "Website", num, "30", "days", "Company policy; requirement 10.4", confirm, false);
+        yield return P(JourneyReferralResponseBusinessDays, "Expected time for a credit officer to answer a referred application", "Website", num, "2", "business days", "Company policy; requirement 10.4", confirm, false);
+        yield return P(JourneySessionTimeoutMinutes, "Minutes of inactivity before a signed-in session ends (a warning is shown first)", "Website", num, "15", "minutes", "Company policy; requirement 10.3", confirm, false);
+        yield return P(PolicyComprehensionQuestionCount, "Number of questions in the understanding check (3 to 5)", "Website", num, "4", "questions", "Section 74; requirement 3.4", confirm, false);
+        yield return P(InsuranceLenderCommissionPercent, "Commission the lender receives, as a percentage of the credit life premium (shown on Form 21)", "Insurance", dec, "0", "%", "Credit Life Insurance Regulations 2017; to be confirmed", confirm, false);
         yield return P(Form39AnnualDueMonth, "Form 39 statistical return, annual due month", "Returns", num, "2", "month", "Regulation 64", verified);
         yield return P(Form39AnnualDueDay, "Form 39 statistical return, annual due day", "Returns", num, "15", "day", "Regulation 64", verified);
         yield return P(Form39QuarterlyDisbursementThreshold, "Form 39 becomes quarterly above these annual disbursements", "Returns", dec, "15000000", "ZAR", "Regulation 64", verified);

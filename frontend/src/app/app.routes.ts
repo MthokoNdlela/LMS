@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { adminGuard, authGuard, roleGuard } from './core/auth.http';
+import { adminGuard, applicantGuard, authGuard, roleGuard, staffFormGuard } from './core/auth.http';
 import { Shell } from './layout/shell';
 
 export const routes: Routes = [
@@ -45,9 +45,13 @@ export const routes: Routes = [
       { path: 'customers/:id', loadComponent: () => import('./pages/customers/customer-detail').then((m) => m.CustomerDetail) },
       { path: 'customers/:id/edit', loadComponent: () => import('./pages/customers/customer-form').then((m) => m.CustomerForm) },
       { path: 'applications', loadComponent: () => import('./pages/applications/application-list').then((m) => m.ApplicationList) },
-      { path: 'applications/new', loadComponent: () => import('./pages/applications/application-form').then((m) => m.ApplicationForm) },
-      { path: 'applications/:id', loadComponent: () => import('./pages/applications/application-detail').then((m) => m.ApplicationDetail) },
-      { path: 'applications/:id/edit', loadComponent: () => import('./pages/applications/application-form').then((m) => m.ApplicationForm) },
+      // The online application, quotation and signing (applicants). Staff keep the staff form and the detail page.
+      { path: 'apply', canActivate: [applicantGuard], loadComponent: () => import('./pages/journey/apply').then((m) => m.Apply) },
+      { path: 'applications/new', canActivate: [staffFormGuard], loadComponent: () => import('./pages/applications/application-form').then((m) => m.ApplicationForm) },
+      { path: 'applications/:id/offer', canActivate: [applicantGuard], loadComponent: () => import('./pages/journey/offer-flow').then((m) => m.OfferFlow) },
+      { path: 'applications/:id/sign', canActivate: [applicantGuard], loadComponent: () => import('./pages/journey/sign-flow').then((m) => m.SignFlow) },
+      { path: 'applications/:id', loadComponent: () => import('./pages/journey/application-status').then((m) => m.ApplicationEntry) },
+      { path: 'applications/:id/edit', canActivate: [staffFormGuard], loadComponent: () => import('./pages/applications/application-form').then((m) => m.ApplicationForm) },
       { path: 'loans', loadComponent: () => import('./pages/loans/loan-list').then((m) => m.LoanList) },
       { path: 'loans/:id/servicing', loadComponent: () => import('./pages/servicing/loan-servicing').then((m) => m.LoanServicing) },
       { path: 'loans/:id', loadComponent: () => import('./pages/loans/loan-detail').then((m) => m.LoanDetail) },

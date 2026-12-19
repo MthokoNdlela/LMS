@@ -2,7 +2,7 @@ export type ApplicationStatus = 'Draft' | 'Submitted' | 'UnderReview' | 'Approve
 export type LoanStatus =
   | 'Active' | 'Settled' | 'Defaulted' | 'WrittenOff' | 'InArrears' | 'DefaultNoticeSent' | 'UnderDebtReview' | 'Restructured'
   | 'SuspendedByCourt' | 'InEnforcement' | 'Terminated' | 'Closed';
-export type DocumentType = 'IdDocument' | 'ProofOfAddress' | 'ProofOfIncome' | 'Payslip' | 'BankStatement' | 'FinancialStatement' | 'Other';
+export type DocumentType = 'IdDocument' | 'ProofOfAddress' | 'ProofOfIncome' | 'Payslip' | 'BankStatement' | 'FinancialStatement' | 'Other' | 'SignedAgreement';
 export type DocumentStatus = 'Pending' | 'Verified' | 'Rejected';
 export type AffordabilityOutcome = 'Pass' | 'Refer' | 'Fail';
 export type PaymentMethod = 'Eft' | 'DebitOrder' | 'Card' | 'Cash';
@@ -127,6 +127,10 @@ export interface CustomerDocument {
   reviewedAt: string | null;
   reviewedBy: string | null;
   documentedMonthlyIncome: number | null;
+  hasContent?: boolean;
+  sizeBytes?: number;
+  contentHash?: string | null;
+  scannedAt?: string | null;
 }
 
 export interface LoanProductRequest {

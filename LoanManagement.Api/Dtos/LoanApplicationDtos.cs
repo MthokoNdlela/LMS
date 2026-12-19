@@ -186,6 +186,9 @@ public class SignAgreementRequest
     // Staff only: why a signing at a private dwelling or the consumer's workplace is allowed, for example
     // "Consumer asked for the visit on 2026-03-02".
     [StringLength(500)] public string? PrivateDwellingException { get; set; }
+
+    // Website signing: the single-use token from a fresh one-time code (the step-up check).
+    [StringLength(200)] public string? StepUpToken { get; set; }
 }
 
 public class IdentityVerificationRequest

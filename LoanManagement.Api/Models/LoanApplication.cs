@@ -62,6 +62,15 @@ public class LoanApplication
     // Set when declared income and documented income differ by more than the tolerance.
     public bool IncomeInconsistent { get; set; }
 
+    // Requirement 10.3: how a website application was made. Staff-made applications leave these empty.
+    public string? IpAddress { get; set; }
+    public string? UserAgent { get; set; }
+    public DateTime? LastSavedAt { get; set; }
+    public int LastStep { get; set; }
+    public string? SubmissionKey { get; set; }
+    public DateTime? WithdrawnAt { get; set; }
+    public bool? DeclaredAdultCapacity { get; set; }
+
     // Set for a top up, increase, refinance or consolidation. The new agreement replaces this loan.
     public int? ReplacesLoanId { get; set; }
     public ReplacementKind? ReplacementKind { get; set; }

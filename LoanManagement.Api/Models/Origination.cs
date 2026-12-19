@@ -145,6 +145,15 @@ public class Quotation
     public string DocumentText { get; set; } = string.Empty;
     public string DocumentHash { get; set; } = string.Empty;
     public string CreatedBy { get; set; } = string.Empty;
+
+    // Requirement 10.5: when the consumer opened, read in full and explicitly accepted the quotation on the website.
+    // Accepting is not signing: the agreement is still made only after the understanding step and the signature.
+    public DateTime? OpenedAt { get; set; }
+    public DateTime? ViewedInFullAt { get; set; }
+    public DateTime? ConsumerAcceptedAt { get; set; }
+
+    // A hash of every price figure when the quotation was issued, so a changed price can be detected.
+    public string PriceHash { get; set; } = string.Empty;
 }
 
 // The consumer understanding step (requirement 3.4).
@@ -215,6 +224,10 @@ public class CreditAgreement
     // Set only when a staff member recorded why a signing at a private dwelling or workplace was allowed.
     public string? SigningExceptionReason { get; set; }
     public string? SigningExceptionBy { get; set; }
+
+    // Requirement 10.7: the consumer opened every section of the agreement before the Sign button was available.
+    public DateTime? ViewedInFullAt { get; set; }
+    public int SectionsViewed { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public string CreatedBy { get; set; } = string.Empty;
