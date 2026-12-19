@@ -74,6 +74,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<Premises> Premises => Set<Premises>();
     public DbSet<SitePage> SitePages => Set<SitePage>();
     public DbSet<SitePageVersion> SitePageVersions => Set<SitePageVersion>();
+    public DbSet<OneTimePin> OneTimePins => Set<OneTimePin>();
+    public DbSet<PreferenceRecord> PreferenceRecords => Set<PreferenceRecord>();
+    public DbSet<DuplicateCandidate> DuplicateCandidates => Set<DuplicateCandidate>();
     public const string StatementNumberSequence = "StatementNumberSeq";
     public const string SettlementQuoteNumberSequence = "SettlementQuoteNumberSeq";
     public const string DisputeNumberSequence = "DisputeNumberSeq";
@@ -367,6 +370,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.FirstName).HasMaxLength(100);
             e.Property(x => x.LastName).HasMaxLength(100);
             e.Property(x => x.Email).HasMaxLength(256);
+            e.Property(x => x.Phone).HasMaxLength(30);
             e.Property(x => x.Phone).HasMaxLength(30);
             e.Property(x => x.NationalIdNumber).HasMaxLength(30);
             e.Property(x => x.AddressLine1).HasMaxLength(200);
@@ -699,6 +703,34 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.UpdatedBy).HasMaxLength(100);
         });
 
+        modelBuilder.Entity<OneTimePin>(e =>
+        {
+            e.Property(x => x.Destination).HasMaxLength(256);
+            e.Property(x => x.Salt).HasMaxLength(64);
+            e.Property(x => x.CodeHash).HasMaxLength(64);
+            e.Property(x => x.TokenHash).HasMaxLength(64);
+            e.HasIndex(x => new { x.UserId, x.Purpose, x.CreatedAt });
+        });
+
+        modelBuilder.Entity<PreferenceRecord>(e =>
+        {
+            e.Property(x => x.Value).HasMaxLength(500);
+            e.Property(x => x.Detail).HasMaxLength(500);
+            e.Property(x => x.WordingVersion).HasMaxLength(20);
+            e.Property(x => x.WordingText).HasMaxLength(1000);
+            e.Property(x => x.Channel).HasMaxLength(30);
+            e.Property(x => x.RecordedBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.CustomerId, x.Kind, x.RecordedAt });
+        });
+
+        modelBuilder.Entity<DuplicateCandidate>(e =>
+        {
+            e.Property(x => x.Detail).HasMaxLength(300);
+            e.Property(x => x.ReviewedBy).HasMaxLength(100);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.HasIndex(x => new { x.CustomerId, x.OtherCustomerId, x.Reason });
+        });
+
         modelBuilder.Entity<SitePage>(e =>
         {
             e.Property(x => x.Slug).HasMaxLength(80);
@@ -747,6 +779,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
         {
             e.Property(x => x.Username).HasMaxLength(100);
             e.Property(x => x.AccessReason).HasMaxLength(500);
+            e.Property(x => x.Email).HasMaxLength(256);
+            e.Property(x => x.Phone).HasMaxLength(30);
+            e.HasIndex(x => x.Email);
             e.Property(x => x.AccessGrantedBy).HasMaxLength(100);
             // Accounts that existed before roles were introduced become Administrators when the migration runs.
             e.Property(x => x.Role).HasDefaultValue(UserRole.Administrator);

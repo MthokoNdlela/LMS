@@ -52,6 +52,11 @@ export class AuthService {
     return this.http.post<AuthResponse>(`${API_URL}/api/auth/register`, { username, password }).pipe(tap((r) => this.store(r)));
   }
 
+  // Signs in with a response the API has already given, such as the one returned when a consumer creates an account.
+  adopt(response: AuthResponse): void {
+    this.store(response);
+  }
+
   // An expired session remembers where the user was; a deliberate sign-out does not.
   logout(rememberLocation = false): void {
     this.session.set(null);

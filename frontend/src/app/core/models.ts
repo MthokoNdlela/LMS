@@ -974,3 +974,18 @@ export interface SitePageAdminView {
   latest: { id: number; version: number; status: string } | null;
   versions: number;
 }
+
+// ---- Module 10.2: the consumer's own account ----
+export type PreferenceKindName = 'Language' | 'DocumentDelivery' | 'NoticeAddress' | 'NoticeEmail' | 'Section129Delivery';
+export interface ConsumerWording { kind: PreferenceKindName; text: string; version: string; needsStepUp: boolean }
+export interface ConsumerPreferenceView { kind: PreferenceKindName; value: string; detail: string | null; wordingVersion: string; recordedAt: string }
+export interface ConsumerProfile {
+  customerId: number; firstName: string; lastName: string; maskedId: string; email: string; mobile: string; emailVerified: boolean; mobileVerified: boolean;
+  identityVerified: boolean; language: string; documentDelivery: string; noticeAddress: string | null; noticeEmail: string | null; section129: string;
+  section129Location: string | null; preferencesComplete: boolean; missing: string[]; history: ConsumerPreferenceView[];
+}
+export interface ConsumerRegisterBody {
+  firstName: string; lastName: string; idNumber: string; mobile: string; email: string; password: string; language: string; privacyAccepted: boolean;
+}
+export interface ConsumerRegisterResponse extends AuthResponse { mobileTestCode: string | null; emailTestCode: string | null }
+export interface CodeSent { expiresAt: string; sentTo: string; testCode: string | null }

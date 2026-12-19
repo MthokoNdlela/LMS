@@ -40,6 +40,8 @@ import { humanize } from '../core/format';
             }
           } @else {
             <a routerLink="/home" routerLinkActive="active">My account</a>
+            <a routerLink="/account/verify" routerLinkActive="active">Verify my details</a>
+            <a routerLink="/account/preferences" routerLinkActive="active">My preferences</a>
             <a routerLink="/applications" routerLinkActive="active">My applications</a>
             <a routerLink="/loans" routerLinkActive="active">My loans</a>
           }

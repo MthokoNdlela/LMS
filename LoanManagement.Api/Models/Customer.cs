@@ -29,6 +29,9 @@ public class Customer
     public DateOnly? Section129PreferenceOn { get; set; }
     public string? Section129Location { get; set; }
 
+    // The email the consumer chose for notices. When empty, notices go to Email.
+    public string? NoticeEmail { get; set; }
+
     public DebtReviewStatus DebtReviewStatus { get; set; } = DebtReviewStatus.None;
     public DateOnly? DebtReviewDate { get; set; }
     public DebtReviewSource? DebtReviewSource { get; set; }

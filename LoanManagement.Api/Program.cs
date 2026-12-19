@@ -51,6 +51,12 @@ builder.Services.AddScoped<ExtractService>();
 builder.Services.AddScoped<RecordIntegrityService>();
 builder.Services.AddScoped<CertificateService>();
 builder.Services.AddScoped<WebsiteService>();
+builder.Services.AddScoped<OtpService>();
+builder.Services.AddScoped<ConsumerService>();
+builder.Services.AddSingleton<IIdentityVerifier, MockIdentityVerifier>();
+
+// Sign-up, one-time PIN and recovery endpoints get a tighter limit than the public pages.
+var authLimit = builder.Configuration.GetValue("Security:AuthRequestsPerMinute", 20);
 
 // Public endpoints are limited per caller. Behind a proxy or CloudFront every visitor can share one address, so the
 // limits are generous and can be set with Security:PublicRequestsPerMinute.
@@ -61,6 +67,9 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("public", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = publicLimit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = authLimit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 builder.Services.AddSingleton<IBureauAdapter, MockBureauAdapter>();
 builder.Services.Configure<JobOptions>(builder.Configuration.GetSection(JobOptions.Section));

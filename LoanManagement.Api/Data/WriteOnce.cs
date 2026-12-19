@@ -12,7 +12,7 @@ public static class WriteOnce
     private static readonly HashSet<Type> Immutable =
     [
         typeof(CommunicationSend), typeof(DecisionRecord), typeof(ExportRecord), typeof(LoanStateChange),
-        typeof(Disclosure), typeof(ConsentRecord), typeof(MarketingPreference), typeof(RegistrationCertificate)
+        typeof(Disclosure), typeof(ConsentRecord), typeof(MarketingPreference), typeof(RegistrationCertificate), typeof(PreferenceRecord)
     ];
 
     // Rows whose state moves on, but whose document text and hash are fixed once they are stored.

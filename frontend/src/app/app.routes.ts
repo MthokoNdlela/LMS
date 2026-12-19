@@ -9,6 +9,8 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/site/site-layout').then((m) => m.SiteLayout),
     children: [
       { path: '', pathMatch: 'full', loadComponent: () => import('./pages/site/site-page').then((m) => m.SitePageView) },
+      { path: 'register', loadComponent: () => import('./pages/consumer/register').then((m) => m.ConsumerRegister) },
+      { path: 'recover', loadComponent: () => import('./pages/consumer/recover').then((m) => m.ConsumerRecover) },
       { path: ':slug', loadComponent: () => import('./pages/site/site-page').then((m) => m.SitePageView) },
     ],
   },
@@ -36,6 +38,8 @@ export const routes: Routes = [
       { path: 'admin/users', canActivate: [roleGuard('Administrator')], loadComponent: () => import('./pages/admin/users').then((m) => m.UsersPage) },
       // Applicants land here.
       { path: 'home', loadComponent: () => import('./pages/dashboard/applicant-home').then((m) => m.ApplicantHome) },
+      { path: 'account/verify', loadComponent: () => import('./pages/consumer/verify').then((m) => m.ConsumerVerify) },
+      { path: 'account/preferences', loadComponent: () => import('./pages/consumer/preferences').then((m) => m.ConsumerPreferences) },
       // Shared: Admins see everything, Applicants only their own records (the API scopes the data).
       { path: 'customers/new', loadComponent: () => import('./pages/customers/customer-form').then((m) => m.CustomerForm) },
       { path: 'customers/:id', loadComponent: () => import('./pages/customers/customer-detail').then((m) => m.CustomerDetail) },

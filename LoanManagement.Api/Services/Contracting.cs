@@ -409,6 +409,15 @@ public class Contracting(
         if (!gateResult.CanOriginate) return ServiceResult<Loan>.Fail($"New lending is blocked. {gateResult.Summary}");
         if (app.Status != ApplicationStatus.Approved) return ServiceResult<Loan>.Fail("The application is no longer approved.");
 
+        // An application made on the website needs the consumer's own choices on record: where notices go and how a
+        // default notice must be delivered. Staff-made applications are covered by the staff checklist.
+        if (app.Channel == ApplicationChannel.Website)
+        {
+            var owner = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.CustomerId == app.CustomerId, ct);
+            if (ConsumerService.MissingBeforeSigning(app.Customer, owner) is { Count: > 0 } missing)
+                return ServiceResult<Loan>.Fail($"Before you can sign: {string.Join(" ", missing)}", 422);
+        }
+
         object evidence;
         string reference;
         var signedAt = DateTime.UtcNow;

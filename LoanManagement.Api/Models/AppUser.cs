@@ -46,6 +46,16 @@ public class AppUser
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    // Consumer accounts: the contact details used for one-time PINs, and whether each has been proved.
+    public string? Email { get; set; }
+    public string? Phone { get; set; }
+    public DateTime? EmailVerifiedAt { get; set; }
+    public DateTime? PhoneVerifiedAt { get; set; }
+
+    // Sign-in protection: too many wrong passwords lock the account for a while.
+    public int FailedSignIns { get; set; }
+    public DateTime? LockedUntil { get; set; }
+
     // Time-limited accounts (every Auditor has one). After this moment the account cannot sign in and any token stops working.
     public DateTime? AccessExpiresAt { get; set; }
     public string? AccessReason { get; set; }
