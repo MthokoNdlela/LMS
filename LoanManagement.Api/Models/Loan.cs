@@ -55,6 +55,9 @@ public class Loan
     public DateOnly? StatementFrequencyAgreedOn { get; set; }
     public DateOnly? ClosedOn { get; set; }
 
+    // Set when the loan is paid up and the credit life policy is released (10.10).
+    public DateOnly? InsuranceReleasedOn { get; set; }
+
     // When the debt first became overdue, for prescription (7.7); set while a default episode is open.
     public DateOnly? FirstDefaultDate { get; set; }
 

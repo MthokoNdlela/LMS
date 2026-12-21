@@ -181,6 +181,38 @@ public class DebitOrderService(AppDbContext db, IDelivery delivery, ICurrentUser
         return ServiceResult<PaymentAuthorisation>.Success(auth);
     }
 
+    // The consumer's own verified account, agreed to on the website (10.8). The account was verified when it was added, so
+    // the authority only carries its masked form and token. Any earlier authority on the loan is ended.
+    public async Task<ServiceResult<PaymentAuthorisation>> CreateForVerifiedAccountAsync(
+        Loan loan, BankAccount account, decimal maxAmount, string permittedDays, string consentEvidence, string wordingVersion, string wordingText,
+        CancellationToken ct)
+    {
+        if (account.CustomerId != loan.CustomerId) return ServiceResult<PaymentAuthorisation>.Fail("This account does not belong to the consumer.", 403);
+        if (account.Status != BankVerificationStatus.Verified) return ServiceResult<PaymentAuthorisation>.Fail("The account has not been verified.", 422);
+        if (maxAmount <= 0m) return ServiceResult<PaymentAuthorisation>.Fail("Set the most that may be debited.", 422);
+
+        foreach (var earlier in await db.PaymentAuthorisations.Where(a => a.LoanId == loan.Id && a.Status == AuthorisationStatus.Active).ToListAsync(ct))
+        {
+            earlier.Status = AuthorisationStatus.CancelledByConsumer;
+            earlier.EndedAt = DateTime.UtcNow;
+            earlier.EndedReason = "Replaced by a new authority";
+            db.Audit("DebitOrder.Ended", earlier, "Replaced by a new authority");
+        }
+
+        var now = DateTime.UtcNow;
+        var auth = new PaymentAuthorisation
+        {
+            CustomerId = loan.CustomerId, LoanId = loan.Id, BankName = account.BankName, AccountHolder = account.HolderName,
+            AccountMasked = account.AccountMasked, AccountToken = account.AccountToken, MaxAmount = maxAmount, FormulaIsAmountDue = true,
+            PermittedDays = permittedDays, ConsentEvidence = consentEvidence, BankAccountId = account.Id, ConsentWordingVersion = wordingVersion,
+            ConsentWordingText = wordingText, ConsentedAt = now
+        };
+        db.PaymentAuthorisations.Add(auth);
+        db.Audit("DebitOrder.Authorised", auth, $"Loan {loan.LoanNumber}, account {auth.AccountMasked}, up to {maxAmount:0.00}; agreed on the website, wording {wordingVersion}");
+        await db.SaveChangesAsync(ct);
+        return ServiceResult<PaymentAuthorisation>.Success(auth);
+    }
+
     public async Task<ServiceResult<PaymentAuthorisation>> ReduceToWritingAsync(int id, DateOnly on, CancellationToken ct)
     {
         var auth = await db.PaymentAuthorisations.FirstOrDefaultAsync(a => a.Id == id, ct);

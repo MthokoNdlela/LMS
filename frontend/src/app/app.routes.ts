@@ -53,6 +53,13 @@ export const routes: Routes = [
       { path: 'applications/:id', loadComponent: () => import('./pages/journey/application-status').then((m) => m.ApplicationEntry) },
       { path: 'applications/:id/edit', canActivate: [staffFormGuard], loadComponent: () => import('./pages/applications/application-form').then((m) => m.ApplicationForm) },
       { path: 'loans', loadComponent: () => import('./pages/loans/loan-list').then((m) => m.LoanList) },
+      // Payout, debit order and online payments for the consumer's own loans (the API scopes the data).
+      { path: 'account/bank', canActivate: [applicantGuard], loadComponent: () => import('./pages/banking/bank-details').then((m) => m.BankDetails) },
+      { path: 'loans/:id/payout', canActivate: [applicantGuard], loadComponent: () => import('./pages/banking/payout-status').then((m) => m.PayoutStatus) },
+      { path: 'loans/:id/debit-order', canActivate: [applicantGuard], loadComponent: () => import('./pages/banking/debit-order').then((m) => m.DebitOrder) },
+      { path: 'loans/:id/pay', canActivate: [applicantGuard], loadComponent: () => import('./pages/loans/pay').then((m) => m.Pay) },
+      { path: 'loans/:id/settle', canActivate: [applicantGuard], loadComponent: () => import('./pages/loans/settle').then((m) => m.Settle) },
+      { path: 'payouts', canActivate: [adminGuard], loadComponent: () => import('./pages/payouts/payouts').then((m) => m.Payouts) },
       { path: 'loans/:id/servicing', loadComponent: () => import('./pages/servicing/loan-servicing').then((m) => m.LoanServicing) },
       { path: 'loans/:id', loadComponent: () => import('./pages/loans/loan-detail').then((m) => m.LoanDetail) },
     ],

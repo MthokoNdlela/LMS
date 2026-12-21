@@ -348,6 +348,12 @@ public class PaymentAuthorisation
     public bool FormulaIsAmountDue { get; set; } = true;
     public string PermittedDays { get; set; } = string.Empty;
     public string ConsentEvidence { get; set; } = string.Empty;
+
+    // Set when the consumer agreed on the website (10.8): the verified account used, the wording shown and when.
+    public int? BankAccountId { get; set; }
+    public string? ConsentWordingVersion { get; set; }
+    public string? ConsentWordingText { get; set; }
+    public DateTime? ConsentedAt { get; set; }
     public DateOnly? ReducedToWritingOn { get; set; }
     public DateTime? Form27SentAt { get; set; }
     public string? Form27Proof { get; set; }
@@ -379,7 +385,9 @@ public enum TaskKind
 {
     Refund = 1,
     DebtReviewTerminationDecision = 2,
-    Other = 3
+    Other = 3,
+    PayoutFailed = 4,
+    PaymentReview = 5
 }
 
 public class StaffTask

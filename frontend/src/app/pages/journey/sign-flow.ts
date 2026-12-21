@@ -25,7 +25,7 @@ import { saveBlob } from './offer-flow';
           <h2 id="done-title">Your agreement is signed</h2>
           <p role="status">Thank you. We have sent you a copy now, free of charge, the way you asked us to send your documents. A copy is also kept in your documents.</p>
           <div class="actions">
-            @if (loanId()) { <a class="btn primary" [routerLink]="['/loans', loanId()]">See my loan</a> }
+            @if (loanId()) { <a class="btn primary" [routerLink]="['/loans', loanId()]">See my loan</a> <a class="btn" [routerLink]="['/loans', loanId(), 'payout']">Set up my payout</a> }
             <a class="btn" [routerLink]="['/applications', id]">See my application</a>
           </div>
         </section>

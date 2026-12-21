@@ -31,6 +31,13 @@ type Tab = 'schedule' | 'payments' | 'collections';
           </span>
           <span class="spacer"></span>
           <a class="btn primary" [routerLink]="['/loans', l.id, 'servicing']">Ledger, statements and collections</a>
+          @if (!auth.isAdmin()) {
+            @if (open()) {
+              <a class="btn primary" [routerLink]="['/loans', l.id, 'pay']">Pay now</a>
+              <a class="btn" [routerLink]="['/loans', l.id, 'settle']">Settle early</a>
+            }
+            <a class="btn" [routerLink]="['/loans', l.id, 'payout']">Payout and debit order</a>
+          }
           @if (open()) {
             <a class="btn" routerLink="/applications/new" [queryParams]="{ customerId: l.customerId, replacesLoanId: l.id }">Top up or refinance</a>
           }

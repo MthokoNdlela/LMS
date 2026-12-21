@@ -13,7 +13,7 @@ public static class WriteOnce
     [
         typeof(CommunicationSend), typeof(DecisionRecord), typeof(ExportRecord), typeof(LoanStateChange),
         typeof(Disclosure), typeof(ConsentRecord), typeof(MarketingPreference), typeof(RegistrationCertificate), typeof(PreferenceRecord),
-        typeof(OutcomeView), typeof(InsuranceChoice), typeof(JourneyStepRecord), typeof(DocumentUploadAttempt)
+        typeof(OutcomeView), typeof(InsuranceChoice), typeof(JourneyStepRecord), typeof(DocumentUploadAttempt), typeof(RepaymentChoiceRecord)
     ];
 
     // Rows whose state moves on, but whose document text and hash are fixed once they are stored.

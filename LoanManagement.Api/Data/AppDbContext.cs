@@ -84,6 +84,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<LowerAmountOffer> LowerAmountOffers => Set<LowerAmountOffer>();
     public DbSet<InsuranceChoice> InsuranceChoices => Set<InsuranceChoice>();
     public DbSet<JourneyStepRecord> JourneyStepRecords => Set<JourneyStepRecord>();
+    public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
+    public DbSet<Payout> Payouts => Set<Payout>();
+    public DbSet<RepaymentChoiceRecord> RepaymentChoices => Set<RepaymentChoiceRecord>();
+    public DbSet<OnlinePayment> OnlinePayments => Set<OnlinePayment>();
     public const string StatementNumberSequence = "StatementNumberSeq";
     public const string SettlementQuoteNumberSequence = "SettlementQuoteNumberSeq";
     public const string DisputeNumberSequence = "DisputeNumberSeq";
@@ -349,6 +353,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.ConsentEvidence).HasMaxLength(500);
             e.Property(x => x.Form27Proof).HasMaxLength(500);
             e.Property(x => x.EndedReason).HasMaxLength(500);
+            e.Property(x => x.ConsentWordingVersion).HasMaxLength(30);
+            e.Property(x => x.ConsentWordingText).HasMaxLength(2000);
             e.HasIndex(x => new { x.LoanId, x.Status });
             e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Loan).WithMany().HasForeignKey(x => x.LoanId).OnDelete(DeleteBehavior.Restrict);
@@ -799,6 +805,61 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.Detail).HasMaxLength(500);
             e.Property(x => x.CompletedBy).HasMaxLength(100);
             e.HasIndex(x => new { x.LoanApplicationId, x.Step });
+        });
+
+        modelBuilder.Entity<BankAccount>(e =>
+        {
+            e.Property(x => x.BankName).HasMaxLength(100);
+            e.Property(x => x.BranchCode).HasMaxLength(10);
+            e.Property(x => x.HolderName).HasMaxLength(200);
+            e.Property(x => x.AccountMasked).HasMaxLength(30);
+            e.Property(x => x.AccountToken).HasMaxLength(100);
+            e.Property(x => x.AdapterName).HasMaxLength(100);
+            e.Property(x => x.AdapterReference).HasMaxLength(200);
+            e.Property(x => x.FailureReason).HasMaxLength(500);
+            e.Property(x => x.SubmittedBy).HasMaxLength(100);
+            e.HasIndex(x => x.AccountToken);
+            e.HasIndex(x => new { x.CustomerId, x.IsCurrent });
+            e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // One payout per loan: the unique index is what stops a loan being paid out twice.
+        modelBuilder.Entity<Payout>(e =>
+        {
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.Property(x => x.AccountMasked).HasMaxLength(30);
+            e.Property(x => x.Reference).HasMaxLength(100);
+            e.Property(x => x.GatewayReference).HasMaxLength(200);
+            e.Property(x => x.FailureReason).HasMaxLength(500);
+            e.Property(x => x.CreatedBy).HasMaxLength(100);
+            e.HasIndex(x => x.LoanId).IsUnique();
+            e.HasIndex(x => new { x.Status, x.NextAttemptAt });
+            e.HasOne(x => x.Loan).WithMany().HasForeignKey(x => x.LoanId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<RepaymentChoiceRecord>(e =>
+        {
+            e.Property(x => x.WordingVersion).HasMaxLength(30);
+            e.Property(x => x.WordingText).HasMaxLength(1000);
+            e.Property(x => x.RecordedBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.LoanId, x.RecordedAt });
+        });
+
+        // The gateway reference is unique, so a result that arrives twice cannot be posted twice.
+        modelBuilder.Entity<OnlinePayment>(e =>
+        {
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.Property(x => x.InterestAllocated).HasPrecision(18, 2);
+            e.Property(x => x.FeesAllocated).HasPrecision(18, 2);
+            e.Property(x => x.PrincipalAllocated).HasPrecision(18, 2);
+            e.Property(x => x.GatewayReference).HasMaxLength(100);
+            e.Property(x => x.IdempotencyKey).HasMaxLength(64);
+            e.Property(x => x.FailureReason).HasMaxLength(500);
+            e.Property(x => x.InitiatedBy).HasMaxLength(100);
+            e.HasIndex(x => x.GatewayReference).IsUnique();
+            e.HasIndex(x => new { x.CustomerId, x.IdempotencyKey });
+            e.HasIndex(x => new { x.LoanId, x.CreatedAt });
+            e.HasOne(x => x.Loan).WithMany().HasForeignKey(x => x.LoanId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SitePage>(e =>

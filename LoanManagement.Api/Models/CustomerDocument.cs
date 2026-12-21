@@ -9,7 +9,8 @@ public enum DocumentType
     BankStatement,
     FinancialStatement,
     Other,
-    SignedAgreement
+    SignedAgreement,
+    PaidUpLetter
 }
 
 public enum DocumentStatus

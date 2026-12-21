@@ -11,6 +11,7 @@ const TONES: Record<string, string> = {
   InEnforcement: 'bad', Terminated: 'bad', Escalated: 'bad', Prescribed: 'bad', Approaching: 'warn', Running: 'neutral',
   Delivered: 'good', Honoured: 'good', Resolved: 'good', Executed: 'good', Upheld: 'good', Cleared: 'good',
   Blocked: 'bad', NotApplied: 'bad', StoppedByRegulator: 'bad', ToBeSet: 'bad',
+  Succeeded: 'good', Received: 'good', Retrying: 'warn', NeedsReview: 'warn', Reversed: 'bad', Failed: 'bad',
 };
 
 @Component({

@@ -80,6 +80,9 @@ public static class ParameterKeys
     public const string JourneySessionTimeoutMinutes = "journey.session_timeout_minutes";
     public const string PolicyComprehensionQuestionCount = "policy.comprehension_question_count";
     public const string InsuranceLenderCommissionPercent = "credit_life.lender_commission_percent";
+    public const string PayoutDebitOrderMandatory = "payout.debit_order_mandatory";
+    public const string PayoutMaxAttempts = "payout.max_attempts";
+    public const string PayoutRetryDelayMinutes = "payout.retry_delay_minutes";
 }
 
 public class ParameterMissingException(string key, DateOnly asAt)

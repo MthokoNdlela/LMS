@@ -56,6 +56,16 @@ builder.Services.AddScoped<ConsumerService>();
 builder.Services.AddScoped<JourneyService>();
 builder.Services.AddScoped<WebContractingService>();
 builder.Services.AddScoped<DocumentUploadService>();
+builder.Services.AddScoped<BankAccountService>();
+builder.Services.AddScoped<DebitOrderAuthorityService>();
+builder.Services.AddScoped<PayoutService>();
+builder.Services.AddScoped<LoanClosureService>();
+builder.Services.AddScoped<OnlinePaymentService>();
+builder.Services.AddSingleton<IBankAccountVerifier, MockBankAccountVerifier>();
+builder.Services.AddSingleton<IPayoutGateway, MockPayoutGateway>();
+builder.Services.AddSingleton<IPaymentGateway, MockPaymentGateway>();
+builder.Services.Configure<PaymentGatewayOptions>(builder.Configuration.GetSection(PaymentGatewayOptions.Section));
+builder.Services.AddHostedService<PayoutRetryWorker>();
 builder.Services.AddSingleton<IMalwareScanner, MockMalwareScanner>();
 builder.Services.AddSingleton<IIdentityVerifier, MockIdentityVerifier>();
 

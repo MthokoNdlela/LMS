@@ -222,14 +222,16 @@ public class StatementService(
 
     // ---- 6.6 Settlement quotes: locked for the validity period once delivered ----
 
-    public async Task<ServiceResult<SettlementQuote>> QuoteSettlementAsync(int loanId, CancellationToken ct)
+    public async Task<ServiceResult<SettlementQuote>> QuoteSettlementAsync(int loanId, CancellationToken ct, DateOnly? settlementDate = null)
     {
         var loan = await LoadAsync(loanId, ct);
         if (loan is null) return ServiceResult<SettlementQuote>.Fail("Loan does not exist.", 404);
         if (LoanStates.IsClosed(loan.Status)) return ServiceResult<SettlementQuote>.Fail("This loan is already closed.");
 
         var today = Today;
-        var s = SettlementCalculator.Calculate(loan.Schedule, today, loan.DisbursementDate);
+        var figuresAt = settlementDate ?? today;
+        if (figuresAt < today) return ServiceResult<SettlementQuote>.Fail("The settlement date cannot be in the past.", 422);
+        var s = SettlementCalculator.Calculate(loan.Schedule, figuresAt, loan.DisbursementDate);
         var issueDays = await parameters.GetIntAsync(ParameterKeys.SettlementIssueBusinessDays, today, ct);
 
         var open = await db.SettlementQuotes.Where(q => q.LoanId == loanId && q.Status == QuoteStatus.Open).ToListAsync(ct);
@@ -238,12 +240,12 @@ public class StatementService(
         var number = await numbers.NextAsync(AppDbContext.SettlementQuoteNumberSequence, "SQ", ct);
         var quote = new SettlementQuote
         {
-            QuoteNumber = number, LoanId = loanId, SettlementDate = today, DueBy = await days.AddAsync(today, issueDays <= 0 ? 5 : issueDays, ct),
+            QuoteNumber = number, LoanId = loanId, SettlementDate = figuresAt, DueBy = await days.AddAsync(today, issueDays <= 0 ? 5 : issueDays, ct),
             PrincipalCents = LedgerService.Cents(s.Principal), InterestCents = LedgerService.Cents(s.Interest), FeesCents = LedgerService.Cents(s.Fees),
             TotalCents = LedgerService.Cents(s.Value)
         };
         quote.Text = $"{(loan.IsTest ? "*** TEST DOCUMENT ***\n" : "")}SETTLEMENT STATEMENT {number}\nAccount: {loan.LoanNumber}\nConsumer: {loan.Customer.FirstName} {loan.Customer.LastName}\n" +
-                     $"Figures as at: {today:yyyy-MM-dd}\nPrincipal: R{Money.Rand(quote.PrincipalCents)}\nInterest: R{Money.Rand(quote.InterestCents)}\nFees: R{Money.Rand(quote.FeesCents)}\n" +
+                     $"Figures as at: {figuresAt:yyyy-MM-dd}\nPrincipal: R{Money.Rand(quote.PrincipalCents)}\nInterest: R{Money.Rand(quote.InterestCents)}\nFees: R{Money.Rand(quote.FeesCents)}\n" +
                      $"Total to settle: R{Money.Rand(quote.TotalCents)}\nUnearned interest and fees waived: R{Money.Rand(s.UnearnedWaived)}\n";
         quote.Hash = Hashing.Sha(quote.Text);
         db.SettlementQuotes.Add(quote);

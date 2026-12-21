@@ -147,6 +147,9 @@ public static class DataSeeder
         yield return P(JourneySessionTimeoutMinutes, "Minutes of inactivity before a signed-in session ends (a warning is shown first)", "Website", num, "15", "minutes", "Company policy; requirement 10.3", confirm, false);
         yield return P(PolicyComprehensionQuestionCount, "Number of questions in the understanding check (3 to 5)", "Website", num, "4", "questions", "Section 74; requirement 3.4", confirm, false);
         yield return P(InsuranceLenderCommissionPercent, "Commission the lender receives, as a percentage of the credit life premium (shown on Form 21)", "Insurance", dec, "0", "%", "Credit Life Insurance Regulations 2017; to be confirmed", confirm, false);
+        yield return P(PayoutDebitOrderMandatory, "A debit order authority is required before the loan is paid out (true) or optional, with instant EFT or card as the alternative (false)", "Payments", flag, "true", null, "Section 124; requirement 10.8; business decision", confirm, false);
+        yield return P(PayoutMaxAttempts, "Most times a failed payout to the consumer is tried before staff are alerted and it stays failed", "Payments", num, "3", "attempts", "Company policy; requirement 10.8", confirm, false);
+        yield return P(PayoutRetryDelayMinutes, "Minutes to wait before a failed payout is tried again (multiplied by the attempt number)", "Payments", num, "30", "minutes", "Company policy; requirement 10.8", confirm, false);
         yield return P(Form39AnnualDueMonth, "Form 39 statistical return, annual due month", "Returns", num, "2", "month", "Regulation 64", verified);
         yield return P(Form39AnnualDueDay, "Form 39 statistical return, annual due day", "Returns", num, "15", "day", "Regulation 64", verified);
         yield return P(Form39QuarterlyDisbursementThreshold, "Form 39 becomes quarterly above these annual disbursements", "Returns", dec, "15000000", "ZAR", "Regulation 64", verified);

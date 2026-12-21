@@ -19,6 +19,7 @@ import { humanize } from '../core/format';
             <a routerLink="/customers" routerLinkActive="active">Customers</a>
             <a routerLink="/applications" routerLinkActive="active">Applications</a>
             <a routerLink="/loans" routerLinkActive="active">Loans</a>
+            <a routerLink="/payouts" routerLinkActive="active">Payouts</a>
             <a routerLink="/collections" routerLinkActive="active">Collections and legal</a>
             <a routerLink="/reasons" routerLinkActive="active">Requests for reasons</a>
             <a routerLink="/products" routerLinkActive="active">Loan products</a>
@@ -42,6 +43,7 @@ import { humanize } from '../core/format';
             <a routerLink="/home" routerLinkActive="active">My account</a>
             <a routerLink="/account/verify" routerLinkActive="active">Verify my details</a>
             <a routerLink="/account/preferences" routerLinkActive="active">My preferences</a>
+            <a routerLink="/account/bank" routerLinkActive="active">My bank account</a>
             <a routerLink="/apply" routerLinkActive="active">Apply for a loan</a>
             <a routerLink="/applications" routerLinkActive="active">My applications</a>
             <a routerLink="/loans" routerLinkActive="active">My loans</a>

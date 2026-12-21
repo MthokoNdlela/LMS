@@ -38,7 +38,7 @@ const POLL_LIMIT = 15;
             @case ('Approved') { <div class="actions"><a class="btn primary" [routerLink]="next(s)">See my quotation</a></div> }
             @case ('Expired') { <div class="actions"><a class="btn primary" [routerLink]="next(s)">Ask for a new quotation</a></div> }
             @case ('Signed') {
-              @if (s.loanId) { <div class="actions"><a class="btn primary" [routerLink]="['/loans', s.loanId]">See my loan</a></div> }
+              @if (s.loanId) { <div class="actions"><a class="btn primary" [routerLink]="['/loans', s.loanId]">See my loan</a> <a class="btn" [routerLink]="['/loans', s.loanId, 'payout']">Set up my payout</a></div> }
               @if (!s.evidenceComplete) { <p class="muted">We are still finishing the paperwork for your agreement.</p> }
             }
           }
