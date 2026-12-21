@@ -90,6 +90,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<OnlinePayment> OnlinePayments => Set<OnlinePayment>();
     public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
     public DbSet<MessageBlock> MessageBlocks => Set<MessageBlock>();
+    public DbSet<DocumentFlag> DocumentFlags => Set<DocumentFlag>();
+    public DbSet<FraudFlag> FraudFlags => Set<FraudFlag>();
+    public DbSet<SupportNote> SupportNotes => Set<SupportNote>();
     public const string StatementNumberSequence = "StatementNumberSeq";
     public const string SettlementQuoteNumberSequence = "SettlementQuoteNumberSeq";
     public const string DisputeNumberSequence = "DisputeNumberSeq";
@@ -808,6 +811,43 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.CompletedBy).HasMaxLength(100);
             e.HasIndex(x => new { x.LoanApplicationId, x.Step });
         });
+
+        modelBuilder.Entity<DocumentFlag>(e =>
+        {
+            e.Property(x => x.Code).HasMaxLength(40);
+            e.Property(x => x.Detail).HasMaxLength(500);
+            e.Property(x => x.ReviewedBy).HasMaxLength(100);
+            e.Property(x => x.ReviewNote).HasMaxLength(500);
+            e.HasIndex(x => new { x.Status, x.CreatedAt });
+            e.HasIndex(x => x.CustomerDocumentId);
+        });
+
+        modelBuilder.Entity<FraudFlag>(e =>
+        {
+            e.Property(x => x.Trigger).HasMaxLength(30);
+            e.Property(x => x.Code).HasMaxLength(40);
+            e.Property(x => x.Signal).HasMaxLength(60);
+            e.Property(x => x.Detail).HasMaxLength(500);
+            e.Property(x => x.CorrectionNote).HasMaxLength(1000);
+            e.Property(x => x.ReviewedBy).HasMaxLength(100);
+            e.Property(x => x.ReviewNote).HasMaxLength(500);
+            e.HasIndex(x => new { x.Status, x.CreatedAt });
+            e.HasIndex(x => new { x.CustomerId, x.Code });
+        });
+
+        modelBuilder.Entity<SupportNote>(e =>
+        {
+            e.Property(x => x.Text).HasMaxLength(2000);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.Author).HasMaxLength(100);
+            e.HasIndex(x => new { x.CustomerId, x.CreatedAt });
+        });
+
+        modelBuilder.Entity<LoanApplication>().Property(x => x.DeviceHash).HasMaxLength(64);
+        modelBuilder.Entity<LoanApplication>().HasIndex(x => x.DeviceHash);
+        modelBuilder.Entity<AppUser>().Property(x => x.UiLanguage).HasMaxLength(10).HasDefaultValue("en");
+        modelBuilder.Entity<JourneyStepRecord>().Property(x => x.Channel).HasMaxLength(30);
+        modelBuilder.Entity<OutcomeView>().Property(x => x.Channel).HasMaxLength(30);
 
         modelBuilder.Entity<BankAccount>(e =>
         {

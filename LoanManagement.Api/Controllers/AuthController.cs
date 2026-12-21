@@ -6,6 +6,7 @@ using LoanManagement.Api.Services.Nca;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace LoanManagement.Api.Controllers;
@@ -17,6 +18,7 @@ public class AuthController(AppDbContext db, TokenService tokens) : ControllerBa
 {
     private readonly PasswordHasher<AppUser> _hasher = new();
 
+    [EnableRateLimiting("auth")]
     [HttpPost("register")]
     public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request, CancellationToken ct)
     {
@@ -33,6 +35,7 @@ public class AuthController(AppDbContext db, TokenService tokens) : ControllerBa
         return StatusCode(StatusCodes.Status201Created, new AuthResponse(token, expires, user.Username, user.Role.ToString()));
     }
 
+    [EnableRateLimiting("auth")]
     [HttpPost("login")]
     public async Task<ActionResult<AuthResponse>> Login(LoginRequest request, CancellationToken ct)
     {
@@ -81,6 +84,8 @@ public class AuthController(AppDbContext db, TokenService tokens) : ControllerBa
         }
 
         var (token, expires) = tokens.CreateToken(user!);
+        user.LastSignInAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
         return new AuthResponse(token, expires, user!.Username, user.Role.ToString());
     }
 }

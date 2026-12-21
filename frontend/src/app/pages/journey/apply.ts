@@ -11,39 +11,39 @@ import {
   CostSummary, Draft, JourneyConfig, amountTermError, clearLocalDraft, loadLocalDraft, newSubmissionKey, saveLocalDraft,
 } from '../../core/journey';
 import { IdleGuard } from './idle-guard';
+import { I18n, TranslatePipe } from '../../core/i18n';
 
-const STEPS = ['Amount', 'About you', 'Money', 'Declarations', 'Evidence', 'Review'];
+// The step names are translation keys.
+const STEPS = ['apply.step1', 'apply.step2', 'apply.step3', 'apply.step4', 'apply.step5', 'apply.step6'];
 const UPLOAD_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
 
 // 10.3: the online application in six steps. Each step is saved on the server as the person goes on, and also kept on
 // this device. Nothing is pre-ticked and every limit is checked again by the API.
 @Component({
   selector: 'app-apply',
-  imports: [ReactiveFormsModule, RouterLink, DecimalPipe, DatePipe, IdleGuard],
+  imports: [ReactiveFormsModule, RouterLink, DecimalPipe, DatePipe, IdleGuard, TranslatePipe],
   template: `
     <app-idle-guard />
     <div class="page">
       <div class="page-header">
-        <h1>Apply for a loan</h1>
-        <span class="sub">Step {{ step() }} of 6: {{ stepName() }}. You can stop at any time and carry on later.</span>
+        <h1>{{ 'nav.apply' | t }}</h1>
+        <span class="sub">{{ 'apply.sub' | t: { step: step(), name: (stepName() | t) } }}</span>
       </div>
 
       @if (offline()) {
-        <div class="alert info" role="status">
-          We could not reach the server. What you typed is kept on this device, and we will save it again when you are back online.
-        </div>
+        <div class="alert info" role="status">{{ 'apply.offline' | t }}</div>
       }
-      @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
-      @if (notice()) { <div class="alert success" role="status">{{ notice() }}</div> }
+      <div role="alert">@if (error()) { <div class="alert error">{{ error() }}</div> }</div>
+      <div role="status" aria-live="polite">@if (notice()) { <div class="alert success">{{ notice() }}</div> }</div>
 
       @if (config(); as c) {
         @if (!c.acceptingApplications) {
-          <div class="card"><h2>We are not taking applications at the moment</h2><p>{{ c.holdingMessage }}</p></div>
+          <div class="card"><h2>{{ 'apply.notTaking' | t }}</h2><p>{{ c.holdingMessage }}</p></div>
         } @else {
-          <ol class="steps" aria-label="Progress">
+          <ol class="steps" [attr.aria-label]="'apply.progress' | t">
             @for (name of steps; track name; let i = $index) {
               <li [class.current]="step() === i + 1" [class.done]="step() > i + 1" [attr.aria-current]="step() === i + 1 ? 'step' : null">
-                <span class="n">{{ i + 1 }}</span> {{ name }}
+                <span class="n">{{ i + 1 }}</span> {{ name | t }}
               </li>
             }
           </ol>
@@ -52,22 +52,21 @@ const UPLOAD_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
             @switch (step()) {
               @case (1) {
                 <section class="card" aria-labelledby="s1">
-                  <h2 id="s1">How much do you need?</h2>
-                  <details class="help"><summary>Need help?</summary>
-                    <p>You can borrow between R{{ c.minAmount | number: '1.0-0' }} and R{{ c.maxAmount | number: '1.0-0' }}, and pay it back over 1 to {{ c.maxTermMonths }} months.
-                      The cost is shown below as you type. You pay nothing to apply.</p>
+                  <h2 id="s1">{{ 'apply.s1.title' | t }}</h2>
+                  <details class="help"><summary>{{ 'apply.help' | t }}</summary>
+                    <p>{{ 'apply.s1.help' | t: { min: (c.minAmount | number: '1.0-0'), max: (c.maxAmount | number: '1.0-0'), months: c.maxTermMonths } }}</p>
                   </details>
                   <div class="form-grid">
                     <div class="field">
-                      <label for="amount">Amount you want (rand)</label>
+                      <label for="amount">{{ 'apply.s1.amount' | t }}</label>
                       <input id="amount" type="number" inputmode="decimal" formControlName="amount" [attr.aria-invalid]="limitError() ? 'true' : null" aria-describedby="limit-msg" />
                     </div>
                     <div class="field">
-                      <label for="term">Number of months to pay it back</label>
+                      <label for="term">{{ 'apply.s1.term' | t }}</label>
                       <input id="term" type="number" inputmode="numeric" formControlName="term" [attr.aria-invalid]="limitError() ? 'true' : null" aria-describedby="limit-msg" />
                     </div>
                     <div class="field wide">
-                      <label for="purpose">What is the money for? (optional)</label>
+                      <label for="purpose">{{ 'apply.s1.purpose' | t }}</label>
                       <input id="purpose" formControlName="purpose" maxlength="500" />
                     </div>
                   </div>
@@ -75,18 +74,19 @@ const UPLOAD_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
 
                   @if (cost(); as k) {
                     <div class="cost" aria-live="polite">
-                      <h3>What this loan would cost</h3>
+                      <h3>{{ 'apply.s1.costTitle' | t }}</h3>
                       <table class="table">
+                        <caption class="sr-only">{{ 'apply.s1.costTitle' | t }}</caption>
                         <tbody>
-                          <tr><td>You receive</td><td class="num">R{{ k.principal | number: '1.2-2' }}</td></tr>
-                          <tr><td>Interest rate</td><td class="num">{{ k.monthlyRatePercent }}% a month</td></tr>
-                          <tr><td>Interest in total</td><td class="num">R{{ k.totalInterest | number: '1.2-2' }}</td></tr>
-                          <tr><td>Initiation fee (once)</td><td class="num">R{{ k.initiationFee | number: '1.2-2' }}</td></tr>
-                          <tr><td>Service fee</td><td class="num">R{{ k.serviceFeePerMonth | number: '1.2-2' }} a month</td></tr>
-                          @if (k.vatOnFees > 0) { <tr><td>VAT on fees</td><td class="num">R{{ k.vatOnFees | number: '1.2-2' }}</td></tr> }
-                          <tr><td><strong>Total cost of the loan</strong></td><td class="num"><strong>R{{ k.totalCostOfCredit | number: '1.2-2' }}</strong></td></tr>
-                          <tr><td><strong>You pay back in total</strong></td><td class="num"><strong>R{{ k.totalRepayable | number: '1.2-2' }}</strong></td></tr>
-                          <tr><td>First payment</td><td class="num">R{{ k.firstInstalment | number: '1.2-2' }}</td></tr>
+                          <tr><td>{{ 'apply.s1.receive' | t }}</td><td class="num">R{{ k.principal | number: '1.2-2' }}</td></tr>
+                          <tr><td>{{ 'status.rate' | t }}</td><td class="num">{{ k.monthlyRatePercent }}% {{ 'status.aMonth' | t }}</td></tr>
+                          <tr><td>{{ 'status.interestTotal' | t }}</td><td class="num">R{{ k.totalInterest | number: '1.2-2' }}</td></tr>
+                          <tr><td>{{ 'status.initiation' | t }}</td><td class="num">R{{ k.initiationFee | number: '1.2-2' }}</td></tr>
+                          <tr><td>{{ 'status.serviceFee' | t }}</td><td class="num">R{{ k.serviceFeePerMonth | number: '1.2-2' }} {{ 'status.aMonth' | t }}</td></tr>
+                          @if (k.vatOnFees > 0) { <tr><td>{{ 'apply.s1.vat' | t }}</td><td class="num">R{{ k.vatOnFees | number: '1.2-2' }}</td></tr> }
+                          <tr><td><strong>{{ 'status.totalCost' | t }}</strong></td><td class="num"><strong>R{{ k.totalCostOfCredit | number: '1.2-2' }}</strong></td></tr>
+                          <tr><td><strong>{{ 'status.totalBack' | t }}</strong></td><td class="num"><strong>R{{ k.totalRepayable | number: '1.2-2' }}</strong></td></tr>
+                          <tr><td>{{ 'status.firstPayment' | t }}</td><td class="num">R{{ k.firstInstalment | number: '1.2-2' }}</td></tr>
                         </tbody>
                       </table>
                       <p class="muted">{{ k.note }}</p>
@@ -97,43 +97,42 @@ const UPLOAD_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
 
               @case (2) {
                 <section class="card" aria-labelledby="s2">
-                  <h2 id="s2">About you</h2>
-                  <details class="help"><summary>Need help?</summary>
-                    <p>We filled in what we already know. Your name, identity number, phone number and email come from your account.
-                      To change your phone number or email, use <a routerLink="/account/preferences">My preferences</a>.</p>
+                  <h2 id="s2">{{ 'apply.step2' | t }}</h2>
+                  <details class="help"><summary>{{ 'apply.help' | t }}</summary>
+                    <p>{{ 'apply.s2.help' | t }} <a routerLink="/account/preferences">{{ 'nav.preferences' | t }}</a>.</p>
                   </details>
                   @if (draft(); as d) {
                     <p class="muted">{{ d.personal.firstName }} {{ d.personal.lastName }} &middot; ID {{ d.personal.maskedId }} &middot; {{ d.personal.mobile }} &middot; {{ d.personal.email }}</p>
                   }
                   <div class="form-grid">
                     <div class="field">
-                      <label for="employment">Your work situation</label>
+                      <label for="employment">{{ 'apply.s2.work' | t }}</label>
                       <select id="employment" formControlName="employment">
-                        <option value="Employed">I work for an employer</option>
-                        <option value="SelfEmployed">I run my own business</option>
-                        <option value="Unemployed">I am not working</option>
-                        <option value="Other">Something else</option>
+                        <option value="Employed">{{ 'apply.s2.employed' | t }}</option>
+                        <option value="SelfEmployed">{{ 'apply.s2.self' | t }}</option>
+                        <option value="Unemployed">{{ 'apply.s2.unemployed' | t }}</option>
+                        <option value="Other">{{ 'apply.s2.other' | t }}</option>
                       </select>
                     </div>
                     <div class="field">
-                      <label for="employer">Name of employer or business</label>
+                      <label for="employer">{{ 'apply.s2.employer' | t }}</label>
                       <input id="employer" formControlName="employerName" maxlength="200" autocomplete="organization" />
                     </div>
                     <div class="field wide">
-                      <label for="line1">Street address</label>
+                      <label for="line1">{{ 'prefs.street' | t }}</label>
                       <input id="line1" formControlName="addressLine1" maxlength="200" autocomplete="address-line1" [attr.aria-invalid]="bad('addressLine1')" />
-                      @if (bad('addressLine1')) { <span class="error">Enter your street address.</span> }
+                      @if (bad('addressLine1')) { <span class="error">{{ 'apply.s2.errStreet' | t }}</span> }
                     </div>
-                    <div class="field"><label for="line2">Suburb (optional)</label><input id="line2" formControlName="addressLine2" maxlength="200" autocomplete="address-line2" /></div>
+                    <div class="field"><label for="line2">{{ 'prefs.suburb' | t }}</label><input id="line2" formControlName="addressLine2" maxlength="200" autocomplete="address-line2" /></div>
                     <div class="field">
-                      <label for="city">Town or city</label>
+                      <label for="city">{{ 'prefs.city' | t }}</label>
                       <input id="city" formControlName="city" maxlength="100" autocomplete="address-level2" [attr.aria-invalid]="bad('city')" />
-                      @if (bad('city')) { <span class="error">Enter your town or city.</span> }
+                      @if (bad('city')) { <span class="error">{{ 'apply.s2.errCity' | t }}</span> }
                     </div>
                     <div class="field">
-                      <label for="code">Postal code</label>
+                      <label for="code">{{ 'prefs.postal' | t }}</label>
                       <input id="code" formControlName="postalCode" inputmode="numeric" maxlength="4" autocomplete="postal-code" [attr.aria-invalid]="bad('postalCode')" />
-                      @if (bad('postalCode')) { <span class="error">Enter your four digit postal code.</span> }
+                      @if (bad('postalCode')) { <span class="error">{{ 'apply.s2.errPostal' | t }}</span> }
                     </div>
                   </div>
                 </section>
@@ -141,55 +140,53 @@ const UPLOAD_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
 
               @case (3) {
                 <section class="card" aria-labelledby="s3">
-                  <h2 id="s3">Your money each month</h2>
-                  <details class="help"><summary>Need help?</summary>
-                    <p>We have to check that you can afford the loan. Give your income <em>before</em> tax is taken off, then the tax and other deductions,
-                      then what you spend on living costs, and what you already pay on other debts. If you share costs with others in your household, tick the box.
-                      If your pay changes from month to month, give the last three months.</p>
+                  <h2 id="s3">{{ 'apply.s3.title' | t }}</h2>
+                  <details class="help"><summary>{{ 'apply.help' | t }}</summary>
+                    <p>{{ 'apply.s3.help' | t }}</p>
                   </details>
                   <div class="form-grid">
                     <div class="field">
-                      <label for="incomeType">How do you earn your money?</label>
+                      <label for="incomeType">{{ 'apply.s3.earn' | t }}</label>
                       <select id="incomeType" formControlName="incomeType">
-                        <option value="Salaried">I get a salary</option>
-                        <option value="NonSalaried">I get money, but not a salary</option>
-                        <option value="SelfEmployed">I work for myself</option>
+                        <option value="Salaried">{{ 'apply.s3.salary' | t }}</option>
+                        <option value="NonSalaried">{{ 'apply.s3.nonSalary' | t }}</option>
+                        <option value="SelfEmployed">{{ 'apply.s3.self' | t }}</option>
                       </select>
                     </div>
                     <div class="field">
-                      <label for="gross">Income each month before tax (rand)</label>
+                      <label for="gross">{{ 'apply.s3.gross' | t }}</label>
                       <input id="gross" type="number" inputmode="decimal" formControlName="grossMonthlyIncome" [attr.aria-invalid]="bad('grossMonthlyIncome')" />
-                      @if (bad('grossMonthlyIncome')) { <span class="error">Enter your income each month.</span> }
+                      @if (bad('grossMonthlyIncome')) { <span class="error">{{ 'apply.s3.errGross' | t }}</span> }
                     </div>
                     <div class="field">
-                      <label for="statutory">Tax and other deductions each month (rand)</label>
-                      <input id="statutory" type="number" inputmode="decimal" formControlName="statutoryDeductions" />
-                      <span class="hint">Tax, UIF, pension. Use 0 if there are none.</span>
+                      <label for="statutory">{{ 'apply.s3.deductions' | t }}</label>
+                      <input id="statutory" type="number" inputmode="decimal" formControlName="statutoryDeductions" aria-describedby="statutory-hint" />
+                      <span class="hint" id="statutory-hint">{{ 'apply.s3.deductionsHint' | t }}</span>
                     </div>
                     <div class="field">
-                      <label for="expenses">Living costs each month (rand)</label>
-                      <input id="expenses" type="number" inputmode="decimal" formControlName="declaredExpenses" />
-                      <span class="hint">Rent, food, transport, school fees, and so on.</span>
+                      <label for="expenses">{{ 'apply.s3.living' | t }}</label>
+                      <input id="expenses" type="number" inputmode="decimal" formControlName="declaredExpenses" aria-describedby="expenses-hint" />
+                      <span class="hint" id="expenses-hint">{{ 'apply.s3.livingHint' | t }}</span>
                     </div>
                     <div class="field">
-                      <label for="obligations">Payments on other debts each month (rand)</label>
-                      <input id="obligations" type="number" inputmode="decimal" formControlName="declaredObligations" />
-                      <span class="hint">Loans, store accounts, credit cards. Use 0 if none.</span>
+                      <label for="obligations">{{ 'apply.s3.debts' | t }}</label>
+                      <input id="obligations" type="number" inputmode="decimal" formControlName="declaredObligations" aria-describedby="debts-hint" />
+                      <span class="hint" id="debts-hint">{{ 'apply.s3.debtsHint' | t }}</span>
                     </div>
                     <div class="field">
-                      <label for="periods">Income in each of the last three months (optional)</label>
-                      <input id="periods" formControlName="payPeriods" placeholder="For example 5000, 6200, 4800" />
-                      <span class="hint">Only if your income changes. Separate the amounts with commas.</span>
+                      <label for="periods">{{ 'apply.s3.periods' | t }}</label>
+                      <input id="periods" formControlName="payPeriods" [placeholder]="'apply.s3.periodsExample' | t" aria-describedby="periods-hint" />
+                      <span class="hint" id="periods-hint">{{ 'apply.s3.periodsHint' | t }}</span>
                     </div>
-                    <div class="field wide"><label class="check"><input type="checkbox" formControlName="householdShared" /> I share household costs with other people</label></div>
-                    <div class="field wide"><label class="check"><input type="checkbox" formControlName="businessPurpose" /> The money is for my business</label></div>
+                    <div class="field wide"><label class="check"><input type="checkbox" formControlName="householdShared" /> {{ 'apply.s3.household' | t }}</label></div>
+                    <div class="field wide"><label class="check"><input type="checkbox" formControlName="businessPurpose" /> {{ 'apply.s3.business' | t }}</label></div>
                     @if (form.controls.businessPurpose.value) {
                       <div class="field">
-                        <label for="revenue">What do you expect the business to earn each month? (rand)</label>
+                        <label for="revenue">{{ 'apply.s3.revenue' | t }}</label>
                         <input id="revenue" type="number" inputmode="decimal" formControlName="businessRevenueEstimate" />
                       </div>
                       <div class="field wide">
-                        <label for="basis">Why do you expect this?</label>
+                        <label for="basis">{{ 'apply.s3.why' | t }}</label>
                         <textarea id="basis" formControlName="businessBasis" rows="3" maxlength="1000"></textarea>
                       </div>
                     }
@@ -199,20 +196,19 @@ const UPLOAD_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
 
               @case (4) {
                 <section class="card" aria-labelledby="s4">
-                  <h2 id="s4">A few questions about your legal position</h2>
-                  <details class="help"><summary>Need help?</summary>
-                    <p>The law asks us to check these before we lend. Please answer every question. Your answers are kept with the version of the wording
-                      ({{ c.declarationVersion }}) and the time you gave them. Nothing is chosen for you.</p>
+                  <h2 id="s4">{{ 'apply.s4.title' | t }}</h2>
+                  <details class="help"><summary>{{ 'apply.help' | t }}</summary>
+                    <p>{{ 'apply.s4.help' | t: { version: c.declarationVersion } }}</p>
                   </details>
                   <fieldset class="question">
                     <legend>{{ c.courtOrderText }}</legend>
-                    <label class="option"><input type="radio" name="court" [value]="true" formControlName="courtOrder" /> Yes</label>
-                    <label class="option"><input type="radio" name="court" [value]="false" formControlName="courtOrder" /> No</label>
+                    <label class="option"><input type="radio" name="court" [value]="true" formControlName="courtOrder" /> {{ 'common.yes' | t }}</label>
+                    <label class="option"><input type="radio" name="court" [value]="false" formControlName="courtOrder" /> {{ 'common.no' | t }}</label>
                   </fieldset>
                   <fieldset class="question">
                     <legend>{{ c.debtReviewText }}</legend>
-                    <label class="option"><input type="radio" name="review" [value]="true" formControlName="debtReview" /> Yes</label>
-                    <label class="option"><input type="radio" name="review" [value]="false" formControlName="debtReview" /> No</label>
+                    <label class="option"><input type="radio" name="review" [value]="true" formControlName="debtReview" /> {{ 'common.yes' | t }}</label>
+                    <label class="option"><input type="radio" name="review" [value]="false" formControlName="debtReview" /> {{ 'common.no' | t }}</label>
                   </fieldset>
                   <div class="question">
                     <label class="option"><input type="checkbox" formControlName="adult" /> {{ c.adultText }}</label>
@@ -225,35 +221,35 @@ const UPLOAD_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
 
               @case (5) {
                 <section class="card" aria-labelledby="s5">
-                  <h2 id="s5">Proof of your income</h2>
-                  <details class="help"><summary>Need help?</summary>
-                    <p>Upload clear copies: three payslips if you get a salary, or bank statements, or your latest financial statements if you work for yourself.
-                      We also need a copy of your ID and proof of where you live. Files must be PDF, PNG or JPEG, up to {{ c.maxUploadBytes / 1048576 | number: '1.0-0' }} MB.
-                      <strong>Never send us your bank PIN or online banking password.</strong> We will never ask for them.</p>
+                  <h2 id="s5">{{ 'apply.s5.title' | t }}</h2>
+                  <details class="help"><summary>{{ 'apply.help' | t }}</summary>
+                    <p>{{ 'apply.s5.help' | t: { mb: (c.maxUploadBytes / 1048576 | number: '1.0-0') } }}
+                      <strong>{{ 'common.neverAsk' | t }}</strong></p>
                   </details>
                   <div class="form-grid">
                     <div class="field">
-                      <label for="doctype">What is this file?</label>
+                      <label for="doctype">{{ 'apply.s5.what' | t }}</label>
                       <select id="doctype" #doctype>
-                        <option value="Payslip">Payslip</option>
-                        <option value="BankStatement">Bank statement</option>
-                        <option value="ProofOfIncome">Other proof of income</option>
-                        <option value="FinancialStatement">Financial statement</option>
-                        <option value="IdDocument">Copy of my ID</option>
-                        <option value="ProofOfAddress">Proof of address</option>
+                        <option value="Payslip">{{ 'apply.s5.payslip' | t }}</option>
+                        <option value="BankStatement">{{ 'apply.s5.bank' | t }}</option>
+                        <option value="ProofOfIncome">{{ 'apply.s5.otherIncome' | t }}</option>
+                        <option value="FinancialStatement">{{ 'apply.s5.financial' | t }}</option>
+                        <option value="IdDocument">{{ 'apply.s5.id' | t }}</option>
+                        <option value="ProofOfAddress">{{ 'apply.s5.address' | t }}</option>
                       </select>
                     </div>
                     <div class="field">
-                      <label for="file">Choose a file</label>
+                      <label for="file">{{ 'apply.s5.choose' | t }}</label>
                       <input id="file" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" #file />
                     </div>
                   </div>
-                  <div class="actions"><button class="btn" type="button" [disabled]="busy()" (click)="upload(doctype.value, file)">Upload this file</button></div>
+                  <div class="actions"><button class="btn" type="button" [disabled]="busy()" (click)="upload(doctype.value, file)">{{ 'apply.s5.upload' | t }}</button></div>
 
                   @if (draft(); as d) {
-                    @if (d.documents.length === 0) { <p class="muted">You have not uploaded anything yet.</p> } @else {
+                    @if (d.documents.length === 0) { <p class="muted">{{ 'apply.s5.none' | t }}</p> } @else {
                       <table class="table mt">
-                        <thead><tr><th>File</th><th>Type</th><th class="num">Size</th><th>Status</th></tr></thead>
+                        <caption class="sr-only">{{ 'apply.s5.title' | t }}</caption>
+                        <thead><tr><th scope="col">{{ 'apply.s5.colFile' | t }}</th><th scope="col">{{ 'apply.s5.colType' | t }}</th><th scope="col" class="num">{{ 'apply.s5.colSize' | t }}</th><th scope="col">{{ 'home.colStatus' | t }}</th></tr></thead>
                         <tbody>
                           @for (doc of d.documents; track doc.id) {
                             <tr><td>{{ doc.fileName }}</td><td>{{ humanize(doc.type) }}</td><td class="num">{{ doc.sizeBytes / 1024 | number: '1.0-0' }} KB</td><td>{{ humanize(doc.status) }}</td></tr>
@@ -267,15 +263,15 @@ const UPLOAD_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
 
               @case (6) {
                 <section class="card" aria-labelledby="s6">
-                  <h2 id="s6">Check your application</h2>
+                  <h2 id="s6">{{ 'apply.s6.title' | t }}</h2>
                   @if (draft(); as d) {
                     @if (d.missing.length > 0) {
                       <div class="alert error" role="alert">
-                        <strong>Please finish these first</strong>
+                        <strong>{{ 'apply.s6.finish' | t }}</strong>
                         <ul>
                           @for (m of d.missing; track m.message) {
                             <li>{{ m.message }}
-                              @if (m.step === 0) { <a routerLink="/account/verify">Verify now</a> } @else { <button class="link" type="button" (click)="goTo(m.step)">Go to step {{ m.step }}</button> }
+                              @if (m.step === 0) { <a routerLink="/account/verify">{{ 'apply.s6.verifyNow' | t }}</a> } @else { <button class="link" type="button" (click)="goTo(m.step)">{{ 'apply.s6.goTo' | t: { step: m.step } }}</button> }
                             </li>
                           }
                         </ul>
@@ -283,27 +279,26 @@ const UPLOAD_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
                     }
                     <div class="grid two">
                       <div>
-                        <h3>The loan <button class="link" type="button" (click)="goTo(1)">Change</button></h3>
-                        <p>R{{ d.amount | number: '1.2-2' }} over {{ d.termMonths }} month{{ d.termMonths === 1 ? '' : 's' }}</p>
-                        @if (cost(); as k) { <p class="muted">Total you pay back: R{{ k.totalRepayable | number: '1.2-2' }} (cost of the loan R{{ k.totalCostOfCredit | number: '1.2-2' }})</p> }
-                        <h3>About you <button class="link" type="button" (click)="goTo(2)">Change</button></h3>
+                        <h3>{{ 'apply.s6.theLoan' | t }} <button class="link" type="button" (click)="goTo(1)">{{ 'apply.s6.change' | t }}</button></h3>
+                        <p>{{ 'status.summary' | t: { amount: (d.amount | number: '1.2-2'), months: d.termMonths } }}</p>
+                        @if (cost(); as k) { <p class="muted">{{ 'apply.s6.total' | t: { total: (k.totalRepayable | number: '1.2-2'), cost: (k.totalCostOfCredit | number: '1.2-2') } }}</p> }
+                        <h3>{{ 'apply.step2' | t }} <button class="link" type="button" (click)="goTo(2)">{{ 'apply.s6.change' | t }}</button></h3>
                         <p>{{ d.personal.addressLine1 }}, {{ d.personal.city }} {{ d.personal.postalCode }}<br />{{ humanize(d.personal.employment) }} {{ d.personal.employerName ? '(' + d.personal.employerName + ')' : '' }}</p>
                       </div>
                       <div>
-                        <h3>Your money <button class="link" type="button" (click)="goTo(3)">Change</button></h3>
-                        <p>Income R{{ d.finances.grossMonthlyIncome | number: '1.2-2' }} &middot; deductions R{{ d.finances.statutoryDeductions | number: '1.2-2' }} &middot;
-                          living costs R{{ d.finances.declaredExpenses | number: '1.2-2' }} &middot; other debts R{{ (d.finances.declaredObligations ?? 0) | number: '1.2-2' }}</p>
-                        <h3>Your answers <button class="link" type="button" (click)="goTo(4)">Change</button></h3>
-                        <p>Court order: {{ yesNo(d.declarations.courtOrder) }}. Debt review: {{ yesNo(d.declarations.debtReview) }}.
-                          Information true and complete: {{ d.declarations.truthConfirmed ? 'confirmed' : 'not yet' }}
-                          @if (d.declarations.at) { <span class="muted">({{ d.declarations.at | date: 'medium' }}, wording {{ d.declarations.version }})</span> }</p>
-                        <h3>Documents <button class="link" type="button" (click)="goTo(5)">Change</button></h3>
-                        <p>{{ d.documents.length }} file{{ d.documents.length === 1 ? '' : 's' }} uploaded</p>
+                        <h3>{{ 'apply.s6.money' | t }} <button class="link" type="button" (click)="goTo(3)">{{ 'apply.s6.change' | t }}</button></h3>
+                        <p>{{ 'apply.s6.moneyLine' | t: { income: (d.finances.grossMonthlyIncome | number: '1.2-2'), deductions: (d.finances.statutoryDeductions | number: '1.2-2'), living: (d.finances.declaredExpenses | number: '1.2-2'), debts: ((d.finances.declaredObligations ?? 0) | number: '1.2-2') } }}</p>
+                        <h3>{{ 'apply.s6.answers' | t }} <button class="link" type="button" (click)="goTo(4)">{{ 'apply.s6.change' | t }}</button></h3>
+                        <p>{{ 'apply.s6.court' | t }} {{ yesNo(d.declarations.courtOrder) }}. {{ 'apply.s6.review' | t }} {{ yesNo(d.declarations.debtReview) }}.
+                          {{ 'apply.s6.truth' | t }} {{ (d.declarations.truthConfirmed ? 'apply.s6.confirmed' : 'apply.s6.notYet') | t }}
+                          @if (d.declarations.at) { <span class="muted">({{ d.declarations.at | date: 'medium' }}, {{ d.declarations.version }})</span> }</p>
+                        <h3>{{ 'apply.s6.documents' | t }} <button class="link" type="button" (click)="goTo(5)">{{ 'apply.s6.change' | t }}</button></h3>
+                        <p>{{ 'apply.s6.files' | t: { count: d.documents.length } }}</p>
                       </div>
                     </div>
-                    <p class="muted">When you send this, we check it right away. Sending it does not mean you have a loan. You will see the result on the next page.</p>
+                    <p class="muted">{{ 'apply.s6.note' | t }}</p>
                     <div class="actions">
-                      <button class="btn primary" type="button" [disabled]="busy() || d.missing.length > 0" (click)="submit()">Send my application</button>
+                      <button class="btn primary" type="button" [disabled]="busy() || d.missing.length > 0" (click)="submit()">{{ 'apply.s6.send' | t }}</button>
                     </div>
                   }
                 </section>
@@ -312,16 +307,16 @@ const UPLOAD_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
           </form>
 
           <div class="actions nav">
-            @if (step() > 1) { <button class="btn" type="button" [disabled]="busy()" (click)="back()">Back</button> }
+            @if (step() > 1) { <button class="btn" type="button" [disabled]="busy()" (click)="back()">{{ 'apply.back' | t }}</button> }
             @if (step() < 6) {
               <button class="btn primary" type="button" [disabled]="busy() || (step() === 1 && !!limitError())" (click)="next()">
-                {{ step() === 5 ? 'Continue to review' : 'Save and continue' }}
+                {{ (step() === 5 ? 'apply.toReview' : 'apply.saveContinue') | t }}
               </button>
             }
-            @if (draft(); as d) { <span class="muted">Saved {{ d.lastSavedAt | date: 'short' }}</span> }
+            @if (draft(); as d) { <span class="muted">{{ 'apply.saved' | t }} {{ d.lastSavedAt | date: 'short' }}</span> }
           </div>
         }
-      } @else if (!error()) { <p>Loading…</p> }
+      } @else if (!error()) { <p>{{ 'common.loading' | t }}</p> }
     </div>
   `,
   styles: `
@@ -344,6 +339,7 @@ export class Apply implements OnInit, OnDestroy {
   private readonly api = inject(Api);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly i18n = inject(I18n);
 
   protected readonly steps = STEPS;
   protected readonly humanize = humanize;
@@ -424,7 +420,7 @@ export class Apply implements OnInit, OnDestroy {
   private readonly touchedSteps = new Set<number>();
 
   protected yesNo(value: boolean | null): string {
-    return value === null ? 'not answered' : value ? 'yes' : 'no';
+    return this.i18n.t(value === null ? 'apply.notAnswered' : value ? 'common.yes' : 'common.no');
   }
 
   // ---- Loading and resuming ----
@@ -436,10 +432,10 @@ export class Apply implements OnInit, OnDestroy {
           this.adopt(d);
           this.restoreFromDevice(d);
           this.step.set(Math.min(6, Math.max(1, d.lastStep >= 5 ? 6 : d.lastStep + 1)));
-          this.notice.set(`We found your saved application ${d.applicationNumber}. You can carry on where you stopped.`);
+          this.notice.set(this.i18n.t('apply.foundSaved', { number: d.applicationNumber }));
         } else {
           const local = loadLocalDraft(localStorage, this.auth.username() ?? '');
-          if (local) { this.form.patchValue(local.values as never, { emitEvent: false }); this.submissionKey = local.submissionKey; this.notice.set('We restored what you typed on this device.'); }
+          if (local) { this.form.patchValue(local.values as never, { emitEvent: false }); this.submissionKey = local.submissionKey; this.notice.set(this.i18n.t('apply.restored')); }
           else this.form.patchValue({ amount: Math.min(2000, c.maxAmount), term: Math.min(3, c.maxTermMonths) }, { emitEvent: false });
         }
         this.refreshCost();
@@ -528,14 +524,14 @@ export class Apply implements OnInit, OnDestroy {
       const id = this.draft()?.id;
       if (!id) { this.step.set(1); return; }
       if (step === 2) {
-        if (!v.addressLine1.trim() || !v.city.trim() || !/^\d{4}$/.test(v.postalCode.trim())) { this.error.set('Please fill in your address and a four digit postal code.'); return; }
+        if (!v.addressLine1.trim() || !v.city.trim() || !/^\d{4}$/.test(v.postalCode.trim())) { this.error.set(this.i18n.t('apply.errAddress')); return; }
         call = this.api.putJson<Draft>(`journey/applications/${id}/steps/personal`, {
           employment: v.employment, employerName: v.employerName || null, addressLine1: v.addressLine1, addressLine2: v.addressLine2 || null, city: v.city, postalCode: v.postalCode,
         });
       } else if (step === 3) {
-        if (!v.grossMonthlyIncome || v.grossMonthlyIncome <= 0) { this.error.set('Please enter your income each month before tax.'); return; }
+        if (!v.grossMonthlyIncome || v.grossMonthlyIncome <= 0) { this.error.set(this.i18n.t('apply.errIncome')); return; }
         const periods = v.payPeriods.split(',').map((p) => p.trim()).filter(Boolean).map(Number);
-        if (periods.some((p) => Number.isNaN(p))) { this.error.set('The monthly amounts must be numbers separated by commas.'); return; }
+        if (periods.some((p) => Number.isNaN(p))) { this.error.set(this.i18n.t('apply.errPeriods')); return; }
         call = this.api.putJson<Draft>(`journey/applications/${id}/steps/finances`, {
           incomeType: v.incomeType, grossMonthlyIncome: v.grossMonthlyIncome, payPeriodIncomes: periods.length ? periods : null,
           statutoryDeductions: v.statutoryDeductions ?? 0, declaredExpenses: v.declaredExpenses ?? 0, declaredObligations: v.declaredObligations ?? 0,
@@ -543,9 +539,9 @@ export class Apply implements OnInit, OnDestroy {
           businessBasis: v.businessPurpose ? v.businessBasis || null : null,
         });
       } else if (step === 4) {
-        if (v.courtOrder === null || v.debtReview === null) { this.error.set('Please answer both questions with yes or no.'); return; }
-        if (!v.adult) { this.error.set('You need to confirm that you are 18 or older and able to make decisions about your own money.'); return; }
-        if (!v.truth) { this.error.set('Please confirm that what you told us is true and complete.'); return; }
+        if (v.courtOrder === null || v.debtReview === null)         { this.error.set(this.i18n.t('apply.errBoth')); return; }
+        if (!v.adult) { this.error.set(this.i18n.t('apply.errAdult')); return; }
+        if (!v.truth) { this.error.set(this.i18n.t('apply.errTruth')); return; }
         call = this.api.putJson<Draft>(`journey/applications/${id}/steps/declarations`, { adult: v.adult, courtOrder: v.courtOrder, debtReview: v.debtReview, truthConfirmed: v.truth });
       }
     }
@@ -577,15 +573,15 @@ export class Apply implements OnInit, OnDestroy {
     this.error.set(null);
     const id = this.draft()?.id;
     const file = input.files?.[0];
-    if (!id || !file) { this.error.set('Choose a file first.'); return; }
+    if (!id || !file) { this.error.set(this.i18n.t('apply.errFile')); return; }
     const max = this.config()?.maxUploadBytes ?? 5 * 1024 * 1024;
-    if (file.size > max) { this.error.set(`That file is larger than ${Math.round(max / 1048576)} MB. Please send a smaller file.`); return; }
-    if (!UPLOAD_TYPES.includes(file.type)) { this.error.set('We can only accept PDF, PNG or JPEG files.'); return; }
+    if (file.size > max) {     this.error.set(this.i18n.t('apply.errTooLarge', { mb: Math.round(max / 1048576) })); return; }
+    if (!UPLOAD_TYPES.includes(file.type)) { this.error.set(this.i18n.t('apply.errType')); return; }
 
     const body = new FormData();
     body.append('type', type);
     body.append('file', file, file.name);
-    this.run(this.api.upload<unknown>(`journey/applications/${id}/documents`, body), () => { input.value = ''; this.notice.set('Your file was uploaded.'); this.refreshDraft(); }, () => this.upload(type, input));
+    this.run(this.api.upload<unknown>(`journey/applications/${id}/documents`, body), () => { input.value = ''; this.notice.set(this.i18n.t('apply.uploaded')); this.refreshDraft(); }, () => this.upload(type, input));
   }
 
   // ---- Step 6: send ----

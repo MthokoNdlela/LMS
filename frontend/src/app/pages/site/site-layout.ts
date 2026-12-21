@@ -4,12 +4,14 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import { Api } from '../../core/api';
 import { CookieConsent } from '../../core/cookie-consent';
+import { TranslatePipe } from '../../core/i18n';
 import { PublicSite } from '../../core/models';
+import { LanguageSwitcher } from '../../shared/language-switcher';
 
 // The public website (10.1): company information, the pages, the registration footer and the cookie banner.
 @Component({
   selector: 'app-site-layout',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe, LanguageSwitcher],
   styles: `
     :host { display: block; min-height: 100vh; background: #f6f7f9; color: #1d2733; }
     .skip { position: absolute; left: -999px; top: 0; background: #fff; padding: .5rem 1rem; z-index: 10; }
@@ -17,7 +19,7 @@ import { PublicSite } from '../../core/models';
     header.top { background: #fff; border-bottom: 1px solid #d9dee5; }
     .bar { max-width: 960px; margin: 0 auto; padding: .75rem 1rem; display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; justify-content: space-between; }
     .brand { font-weight: 700; font-size: 1.15rem; color: #12355b; text-decoration: none; }
-    nav.main { display: flex; flex-wrap: wrap; gap: .25rem .9rem; }
+    nav.main { display: flex; flex-wrap: wrap; gap: .25rem .9rem; align-items: center; }
     nav.main a { color: #12355b; text-decoration: none; padding: .35rem 0; border-bottom: 2px solid transparent; }
     nav.main a.active, nav.main a:hover { border-bottom-color: #12355b; }
     a:focus-visible, button:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
@@ -37,22 +39,23 @@ import { PublicSite } from '../../core/models';
     .btn.primary { background: #12355b; color: #fff; }
   `,
   template: `
-    <a class="skip" href="#content">Skip to the content</a>
+    <a class="skip" href="#content">{{ 'site.skip' | t }}</a>
     <header class="top">
       <div class="bar">
         <a class="brand" routerLink="/site">{{ site()?.companyName || 'CyFin' }}</a>
-        <nav class="main" aria-label="Main">
+        <nav class="main" [attr.aria-label]="'site.mainNav' | t">
           @for (p of links(); track p.slug) {
             <a [routerLink]="p.slug === 'home' ? '/site' : ['/site', p.slug]" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">{{ p.title }}</a>
           }
-          <a routerLink="/login">Sign in</a>
+          <a routerLink="/login">{{ 'site.signIn' | t }}</a>
+          <app-language-switcher />
         </nav>
       </div>
     </header>
 
     @if (site(); as s) {
       @if (s.holding) { <div class="banner hold" role="status">{{ s.holdingMessage }}</div> }
-      @else if (s.isTest) { <div class="banner warn" role="status">TEST MODE: this is a demonstration. No real loans are made.</div> }
+      @else if (s.isTest) { <div class="banner warn" role="status">{{ 'site.testMode' | t }}</div> }
     }
 
     <main id="content" tabindex="-1"><router-outlet /></main>
@@ -67,18 +70,18 @@ import { PublicSite } from '../../core/models';
           </div>
           <div>
             @if (s.isRegistered && s.registrationNumber) {
-              <p>Registered credit provider. National Credit Regulator registration number <strong>{{ s.registrationNumber }}</strong>.</p>
+              <p>{{ 'site.registered' | t }} <strong>{{ s.registrationNumber }}</strong>.</p>
             } @else {
-              <p>Registration status: <strong>{{ s.registrationStatus === 'NotApplied' ? 'not yet registered' : s.registrationStatus }}</strong>.</p>
+              <p>{{ 'site.registrationStatus' | t }} <strong>{{ s.registrationStatus === 'NotApplied' ? ('site.notRegistered' | t) : s.registrationStatus }}</strong>.</p>
             }
             <p>
-              <a routerLink="/site/terms">Terms of use</a> &middot; <a routerLink="/site/privacy">Privacy notice</a> &middot;
-              <a routerLink="/site/contact-and-complaints">Contact and complaints</a> &middot;
-              <a href="#" (click)="changeCookies($event)">Cookie choices</a>
+              <a routerLink="/site/terms">{{ 'site.terms' | t }}</a> &middot; <a routerLink="/site/privacy">{{ 'site.privacy' | t }}</a> &middot;
+              <a routerLink="/site/contact-and-complaints">{{ 'site.contact' | t }}</a> &middot;
+              <a href="#" (click)="changeCookies($event)">{{ 'site.cookieChoices' | t }}</a>
             </p>
           </div>
         } @else {
-          <p>Loading company details…</p>
+          <p>{{ 'site.loading' | t }}</p>
         }
       </div>
     </footer>
@@ -86,11 +89,11 @@ import { PublicSite } from '../../core/models';
     @if (consent.choice() === null) {
       <div class="cookies" role="dialog" aria-modal="false" aria-labelledby="cookie-title">
         <div class="inner">
-          <p id="cookie-title">We use cookies that keep the site working. We would also like to use cookies that count visits so we can improve the site. We only do that if you agree.
-            <a routerLink="/site/privacy">Read the privacy notice</a>.</p>
+          <p id="cookie-title">{{ 'site.cookieText' | t }}
+            <a routerLink="/site/privacy">{{ 'site.cookieRead' | t }}</a>.</p>
           <div class="actions">
-            <button class="btn" type="button" (click)="consent.decline()">Only the necessary ones</button>
-            <button class="btn primary" type="button" (click)="consent.accept()">Accept all</button>
+            <button class="btn" type="button" (click)="consent.decline()">{{ 'site.cookieNecessary' | t }}</button>
+            <button class="btn primary" type="button" (click)="consent.accept()">{{ 'site.cookieAll' | t }}</button>
           </div>
         </div>
       </div>

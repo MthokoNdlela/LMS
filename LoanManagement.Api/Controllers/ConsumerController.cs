@@ -6,7 +6,10 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace LoanManagement.Api.Controllers;
 
-public record ConsumerRegisterRequest(string FirstName, string LastName, string IdNumber, string Mobile, string Email, string Password, string? Language, bool PrivacyAccepted);
+public record ConsumerRegisterRequest(
+    string FirstName, string LastName, string IdNumber, string Mobile, string Email, string Password, string? Language, bool PrivacyAccepted,
+    string? Website = null, double? SecondsOnForm = null);
+public record UiLanguageRequest(string? Language);
 public record RegisterResponse(string Token, DateTime ExpiresAt, string Username, string Role, string? MobileTestCode, string? EmailTestCode);
 public record CodeRequest(string? Code);
 public record ChannelRequest(bool Mobile);
@@ -19,7 +22,7 @@ public record DuplicateReviewRequest(bool Confirmed, string? Note);
 
 // Requirement 10.2: the consumer's own account. Sign-up and recovery are public; everything else is for the signed-in applicant.
 [Route("api/consumer")]
-public class ConsumerController(ConsumerService consumers, ICurrentUser current, TokenService tokens) : ApiControllerBase
+public class ConsumerController(ConsumerService consumers, ICurrentUser current, TokenService tokens, IBotCheck bots) : ApiControllerBase
 {
     private int UserId => current.UserId ?? 0;
 
@@ -28,6 +31,10 @@ public class ConsumerController(ConsumerService consumers, ICurrentUser current,
     [HttpPost("register")]
     public async Task<ActionResult> Register(ConsumerRegisterRequest r, CancellationToken ct)
     {
+        // The honeypot field is hidden from people, so a filled one is a script. The reply does not say what was noticed.
+        if (await bots.CheckAsync(new BotSignals(r.Website, r.SecondsOnForm), ct) is not null)
+            return Problem(statusCode: StatusCodes.Status422UnprocessableEntity, detail: "We could not process this form. Please check it and try again.");
+
         var result = await consumers.RegisterAsync(
             new ConsumerRegistration(r.FirstName, r.LastName, r.IdNumber, r.Mobile, r.Email, r.Password, r.Language, r.PrivacyAccepted), ct);
         if (!result.Ok) return Problem(statusCode: result.Status, detail: result.Error);
@@ -95,6 +102,11 @@ public class ConsumerController(ConsumerService consumers, ICurrentUser current,
         var result = await consumers.ChangeContactAsync(UserId, r.Mobile, r.Email, r.StepUpToken, ct);
         return result.Ok ? Ok(new { mobileTestCode = result.Value!.MobileTestCode, emailTestCode = result.Value.EmailTestCode }) : Problem(statusCode: result.Status, detail: result.Error);
     }
+
+    [Authorize(Roles = Roles.Applicant)]
+    [HttpPut("ui-language")]
+    public async Task<ActionResult> SetUiLanguage(UiLanguageRequest r, CancellationToken ct) =>
+        FromResult(await consumers.SetUiLanguageAsync(UserId, r.Language, ct));
 
     [Authorize(Roles = Roles.Applicant)]
     [HttpPut("preferences")]

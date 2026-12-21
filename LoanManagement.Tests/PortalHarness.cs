@@ -75,7 +75,7 @@ public class PortalHarness
         var journey = new JourneyService(db, s.H.Origination, s.H.Contracting, s.Parameters, p.Gate, s.Days, new FakeNumbers(), s.User, new Templates(db), h.Delivery, company,
             Options.Create(new BureauOptions { Name = "Test Bureau" }));
         h.Requests = new PortalRequestService(db, h.Portal, h.Statements, h.Online, h.Disputes, new ComplaintService(db, seq, s.Days, s.Parameters, s.Rights, s.User), h.Changes, debit,
-            h.Authority, h.Marketing, consumers, journey, h.Collections, h.Delivery, s.Days);
+            h.Authority, h.Marketing, consumers, journey, h.Collections, h.Delivery, s.Days, new RecordsService(db, s.Parameters, s.Days, s.User));
         h.Monitor = new ComplianceMonitor(db, s.User, s.Days, h.Statements, h.Collections);
         return h;
     }

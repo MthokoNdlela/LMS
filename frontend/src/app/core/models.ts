@@ -986,10 +986,36 @@ export interface ConsumerPreferenceView { kind: PreferenceKindName; value: strin
 export interface ConsumerProfile {
   customerId: number; firstName: string; lastName: string; maskedId: string; email: string; mobile: string; emailVerified: boolean; mobileVerified: boolean;
   identityVerified: boolean; language: string; documentDelivery: string; noticeAddress: string | null; noticeEmail: string | null; section129: string;
-  section129Location: string | null; preferencesComplete: boolean; missing: string[]; history: ConsumerPreferenceView[];
+  section129Location: string | null; preferencesComplete: boolean; missing: string[]; history: ConsumerPreferenceView[]; uiLanguage?: string;
 }
 export interface ConsumerRegisterBody {
   firstName: string; lastName: string; idNumber: string; mobile: string; email: string; password: string; language: string; privacyAccepted: boolean;
+  website?: string; secondsOnForm?: number;
 }
 export interface ConsumerRegisterResponse extends AuthResponse { mobileTestCode: string | null; emailTestCode: string | null }
 export interface CodeSent { expiresAt: string; sentTo: string; testCode: string | null }
+
+// ---- 10.13 to 10.15: flags, the support console and channels ----
+export type FlagStatusName = 'Open' | 'Cleared' | 'Confirmed';
+export interface FlagQueueItem {
+  kind: 'Fraud' | 'Document'; id: number; customerId: number; customer: string; applicationId: number | null; applicationNumber: string | null; code: string;
+  detail: string; status: FlagStatusName; createdAt: string; correctionNote: string | null; reviewNote: string | null; reviewedBy: string | null;
+}
+export interface MyCheck { id: number; message: string; status: string; correctionNote: string | null; correctionAt: string | null; createdAt: string }
+export interface SupportSearchRow { customerId: number; name: string; idNumber: string; email: string; mobile: string | null; hasAccount: boolean }
+export interface SupportAccount {
+  email: string; emailVerified: boolean; mobile: string | null; mobileVerified: boolean; locked: boolean; lockedUntil: string | null; failedSignIns: number;
+  lastSignInAt: string | null; uiLanguage: string; documentLanguage: string; identityVerified: boolean; identityMethod: string | null;
+}
+export interface SupportOverview {
+  customerId: number; name: string; idNumber: string; account: SupportAccount;
+  applications: { id: number; number: string; status: string; stage: string; lastStep: number; stepName: string | null; lastSavedAt: string | null; submittedAt: string | null; channel: string; openFlags: number }[];
+  documents: { id: number; type: string; fileName: string; status: string; uploadedAt: string; openFlags: number }[];
+  loans: { id: number; number: string; status: string; principal: number }[];
+  bank: { bank: string; account: string; status: string; verifiedAt: string | null; failureReason: string | null; payout: string | null } | null;
+  messages: { kind: string; channel: string; status: string; createdAt: string; sentAt: string | null; deliveredAt: string | null; readAt: string | null }[];
+  requests: { kind: string; id: number; reference: string; title: string; status: string; requestedAt: string; dueOn: string | null; overdue: boolean }[];
+  flags: { kind: string; id: number; code: string; detail: string; status: string; createdAt: string; hasCorrection: boolean }[];
+  notes: { id: number; text: string; author: string; createdAt: string }[];
+}
+export interface StuckItem { kind: 'Unverified' | 'DraftIdle' | 'ReferralLate'; customerId: number; customer: string; detail: string; since: string; applicationNumber: string | null }

@@ -34,6 +34,7 @@ public class OnlinePaymentsController(OnlinePaymentService online, IAccess acces
         await CustomerAsync(ct) is { } c ? FromResult(await online.PreviewAsync(c, loanId, r.Amount, ct)) : NotFound();
 
     [Authorize(Roles = Roles.Applicant)]
+    [EnableRateLimiting("submit")]
     [HttpPost("loans/{loanId:int}/payments")]
     public async Task<ActionResult> Start(int loanId, StartPaymentRequest r, CancellationToken ct) =>
         await CustomerAsync(ct) is { } c ? FromResult(await online.StartAsync(c, loanId, r.Amount, r.Method, r.IdempotencyKey, r.TestOutcome, ct)) : NotFound();
@@ -59,6 +60,7 @@ public class OnlinePaymentsController(OnlinePaymentService online, IAccess acces
         await CustomerAsync(ct) is { } c ? FromResult(await online.RequestStatementAsync(c, loanId, r.Date, ct)) : NotFound();
 
     [Authorize(Roles = Roles.Applicant)]
+    [EnableRateLimiting("submit")]
     [HttpPost("loans/{loanId:int}/settle")]
     public async Task<ActionResult> Settle(int loanId, SettleRequest r, CancellationToken ct) =>
         await CustomerAsync(ct) is { } c ? FromResult(await online.PaySettlementAsync(c, loanId, r.Method, r.StatementId, r.IdempotencyKey, r.TestOutcome, ct)) : NotFound();

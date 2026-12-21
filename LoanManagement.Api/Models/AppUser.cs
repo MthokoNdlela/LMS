@@ -31,6 +31,10 @@ public static class Roles
     public const string Servicing = $"{Administrator},{CollectionsAgent},{Finance}";
     public const string Compliance = $"{Administrator},{ComplianceOfficer}";
     public const string Oversight = $"{Administrator},{ComplianceOfficer},{Auditor}";
+
+    // The support console (10.14): everyone who may help a customer can look; fewer may act. Auditors have their own read-only route.
+    public const string Support = $"{Administrator},{ComplianceOfficer},{CreditOfficer},{CollectionsAgent},{Finance}";
+    public const string SupportAct = $"{Administrator},{ComplianceOfficer},{CreditOfficer},{CollectionsAgent}";
 }
 
 public class AppUser
@@ -55,6 +59,10 @@ public class AppUser
     // Sign-in protection: too many wrong passwords lock the account for a while.
     public int FailedSignIns { get; set; }
     public DateTime? LockedUntil { get; set; }
+    public DateTime? LastSignInAt { get; set; }
+
+    // The language the screens are shown in (10.12). Documents use the customer's preferred language, which needs approved templates.
+    public string UiLanguage { get; set; } = "en";
 
     // Time-limited accounts (every Auditor has one). After this moment the account cannot sign in and any token stops working.
     public DateTime? AccessExpiresAt { get; set; }

@@ -28,7 +28,7 @@ public static class PortalRequestRules
 public class PortalRequestService(
     AppDbContext db, PortalService portal, StatementService statements, OnlinePaymentService online, DisputeService disputes, ComplaintService complaints,
     ChangeService changes, DebitOrderService debit, DebitOrderAuthorityService authority, MarketingService marketing, ConsumerService consumers,
-    JourneyService journey, CollectionsService collections, IDelivery delivery, IBusinessDays days)
+    JourneyService journey, CollectionsService collections, IDelivery delivery, IBusinessDays days, RecordsService? records = null)
 {
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -286,6 +286,19 @@ public class PortalRequestService(
             "We have your request. A credit officer will look at it and contact you. Your agreement does not change unless we both agree in writing.", ct);
     }
 
+    // ---- POPIA access: a copy of the information held about the consumer ----
+
+    public async Task<ServiceResult<PortalRequestResult>> InformationAsync(int customerId, CancellationToken ct)
+    {
+        if (records is null) return Fail("This request is not available at the moment.", 503);
+        if (await db.AccessRequests.AsNoTracking().AnyAsync(a => a.CustomerId == customerId && a.Status == AccessRequestStatus.Open, ct))
+            return Fail("You already have a request for your information that we are still working on.");
+
+        var request = await records.OpenAccessRequestAsync(customerId, ct);
+        return await DoneAsync(customerId, "InformationRequest", "a copy of the personal information we hold about you", $"AR-{request.Id:D6}", request.Id, request.DueOn, "Being prepared",
+            $"We have your request. We will give you a copy of your information by {request.DueOn:d MMMM yyyy}. It costs you nothing.", ct);
+    }
+
     // ---- Every request in one list ----
 
     public async Task<List<PortalRequestView>> RequestsAsync(int customerId, CancellationToken ct)
@@ -367,6 +380,10 @@ public class PortalRequestService(
         foreach (var c in await db.ChangeRequests.AsNoTracking().Where(c => loanIds.Contains(c.LoanId) && c.Description.StartsWith(PortalRequestRules.RestructurePrefix)).ToListAsync(ct))
             list.Add(new("Restructure", c.Id, $"CH-{c.Id:D6}", "Request to change the loan terms", "Received", c.RequestedAt, null, false, No(c.LoanId),
                 "A credit officer will contact you. Nothing changes unless we both agree in writing."));
+
+        foreach (var a in await db.AccessRequests.AsNoTracking().Where(a => a.CustomerId == customerId).ToListAsync(ct))
+            list.Add(new("InformationRequest", a.Id, $"AR-{a.Id:D6}", "Copy of my personal information", a.Status == AccessRequestStatus.Answered ? "Ready" : "Being prepared",
+                a.RequestedAt, a.DueOn, a.Status == AccessRequestStatus.Open && a.DueOn < today, null, "Free of charge"));
 
         return list.OrderByDescending(r => r.RequestedAt).Take(300).ToList();
     }

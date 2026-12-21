@@ -37,6 +37,16 @@ public class PublicController(WebsiteService site) : ControllerBase
         return result.Ok ? result.Value! : Problem(statusCode: result.Status, detail: result.Error);
     }
 
+    // What each channel may do (requirement 10.15). Clients read this to know what to offer; the services enforce it anyway.
+    [HttpGet("channels")]
+    public ActionResult Channels() => Ok(new
+    {
+        header = ChannelContext.Header,
+        defaultChannel = ApplicationChannel.Website,
+        note = "Send the channel in the X-Channel header. Services refuse any action the channel is not configured to perform.",
+        channels = Services.Nca.ChannelPolicy.All
+    });
+
     private void NoStore() => Response.Headers.CacheControl = "no-store";
 }
 

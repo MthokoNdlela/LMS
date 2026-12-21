@@ -1,4 +1,4 @@
-using LoanManagement.Api.Data;
+﻿using LoanManagement.Api.Data;
 using LoanManagement.Api.Models;
 using LoanManagement.Api.Services.Nca;
 using Microsoft.EntityFrameworkCore;
@@ -18,7 +18,7 @@ public record QuestionView(int Id, string Text, IReadOnlyList<string> Options);
 
 public record SignRequest(
     string Method, string? Location, string? Device, string? IpAddress, bool IsStaff, string SignerName,
-    SigningPlace? Place = null, string? PrivateDwellingException = null, int? UserId = null, string? StepUpToken = null);
+    SigningPlace? Place = null, string? PrivateDwellingException = null, int? UserId = null, string? StepUpToken = null, ApplicationChannel? Channel = null);
 
 public interface IContracting
 {
@@ -340,7 +340,7 @@ public class Contracting(
 
         // On the website the three screens and the explicit acceptance are enforced here, so calling this endpoint
         // directly cannot skip any of them.
-        if (app.Channel == ApplicationChannel.Website && await WebsiteStepsMissingAsync(app, quotation, ct) is { Count: > 0 } missingSteps)
+        if (ChannelPolicy.IsSelfService(app.Channel) && await WebsiteStepsMissingAsync(app, quotation, ct) is { Count: > 0 } missingSteps)
             return ServiceResult<CreditAgreement>.Fail($"Before the agreement can be made: {string.Join(" ", missingSteps)}", 422);
 
         // The pricing check runs again against today's limits, using the locked quoted price.
@@ -409,6 +409,11 @@ public class Contracting(
 
         var quotation = agreement.Quotation;
         var app = agreement.LoanApplication;
+
+        // The channel the signature is made on decides whether it can be made at all (requirement 10.15).
+        var signingChannel = request.Channel ?? app.Channel;
+        if (ChannelPolicy.CheckSigning(signingChannel, signatureMethod) is { } channelError && (signatureMethod == SignatureMethod.AdvancedElectronic || request.IsStaff))
+            return ServiceResult<Loan>.Fail(channelError, 422);
         var today = Today;
         if (quotation.ExpiresOn < today)
         {
@@ -423,7 +428,7 @@ public class Contracting(
 
         // An application made on the website needs the consumer's own choices on record: where notices go and how a
         // default notice must be delivered. Staff-made applications are covered by the staff checklist.
-        if (app.Channel == ApplicationChannel.Website)
+        if (ChannelPolicy.IsSelfService(app.Channel))
         {
             var owner = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.CustomerId == app.CustomerId, ct);
             if (ConsumerService.MissingBeforeSigning(app.Customer, owner) is { Count: > 0 } missing)
@@ -453,7 +458,7 @@ public class Contracting(
 
             // On the website the whole agreement must have been opened, and a fresh one-time code proves it is the
             // consumer signing. The code is used only after every other check has passed.
-            if (app.Channel == ApplicationChannel.Website)
+            if (ChannelPolicy.IsSelfService(app.Channel))
             {
                 if (agreement.ViewedInFullAt is null)
                     return ServiceResult<Loan>.Fail("Open and read every section of the agreement before you sign.", 422);
@@ -536,7 +541,7 @@ public class Contracting(
         await delivery.SendAsync(consumer, app.Id, Delivery.AgreementCopy, agreement.Id, agreement.DocumentHash,
             $"Your agreement {agreement.AgreementNumber}", agreement.DocumentText, false, ct);
         await db.SaveChangesAsync(ct);
-        if (app.Channel == ApplicationChannel.Website) await AddToDocumentLibraryAsync(agreement, consumer, ct);
+        if (ChannelPolicy.IsSelfService(app.Channel)) await AddToDocumentLibraryAsync(agreement, consumer, ct);
         return ServiceResult<Loan>.Success(loan);
     }
 

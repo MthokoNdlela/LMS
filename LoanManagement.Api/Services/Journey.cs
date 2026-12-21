@@ -11,7 +11,7 @@ namespace LoanManagement.Api.Services;
 
 // ---- 10.3 and 10.4: the online application and where it stands ----
 
-public record JourneyContext(string? IpAddress, string? UserAgent);
+public record JourneyContext(string? IpAddress, string? UserAgent, ApplicationChannel Channel = ApplicationChannel.Website);
 
 public record JourneyConfigView(
     bool AcceptingApplications, string? HoldingMessage, decimal MaxAmount, int MaxTermMonths, decimal MinAmount, int MinTermMonths,
@@ -72,7 +72,7 @@ public record StatusView(
 public class JourneyService(
     AppDbContext db, IOrigination origination, IContracting contracting, IRegulatoryParameters parameters, ILendingGate gate,
     IBusinessDays businessDays, INumbers numbers, ICurrentUser user, ITemplates templates, IDelivery delivery,
-    IOptions<CompanyOptions> company, IOptions<BureauOptions> bureau)
+    IOptions<CompanyOptions> company, IOptions<BureauOptions> bureau, FraudService? fraud = null, IChannelContext? channels = null)
 {
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -145,7 +145,7 @@ public class JourneyService(
     // ---- The draft: created on step 1, saved per step, resumed later ----
 
     public async Task<LoanApplication?> CurrentDraftAsync(int customerId, CancellationToken ct) =>
-        await Applications.Where(a => a.CustomerId == customerId && a.Status == ApplicationStatus.Draft && a.Channel == ApplicationChannel.Website)
+        await Applications.Where(a => a.CustomerId == customerId && a.Status == ApplicationStatus.Draft && ChannelPolicy.SelfService.Contains(a.Channel))
             .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id).FirstOrDefaultAsync(ct);
 
     public async Task<ServiceResult<LoanApplication>> StartAsync(int customerId, decimal amount, int termMonths, string? purpose, JourneyContext ctx, CancellationToken ct)
@@ -183,12 +183,12 @@ public class JourneyService(
         var application = new LoanApplication
         {
             ApplicationNumber = await numbers.ApplicationAsync(ct), Customer = customer,
-            LoanProduct = await db.LoanProducts.FirstAsync(p => p.Id == product.Id, ct), Channel = ApplicationChannel.Website,
+            LoanProduct = await db.LoanProducts.FirstAsync(p => p.Id == product.Id, ct), Channel = SelfServiceChannel(ctx),
             RequestedAmount = amount, TermMonths = termMonths, Purpose = purpose?.Trim()
         };
         Touch(application, 1, ctx);
         db.LoanApplications.Add(application);
-        db.Audit("LoanApplication.DraftCreated", application, $"{application.ApplicationNumber}: website draft");
+        db.Audit("LoanApplication.DraftCreated", application, $"{application.ApplicationNumber}: {application.Channel} draft");
         await db.SaveChangesAsync(ct);
 
         // A staff waiver of the waiting period is used up by the application it allowed.
@@ -203,6 +203,10 @@ public class JourneyService(
         return ServiceResult<LoanApplication>.Success(application);
     }
 
+    // A consumer's own journey runs on a self-service channel; a staff channel claimed here is ignored.
+    private static ApplicationChannel SelfServiceChannel(JourneyContext? ctx) =>
+        ctx is not null && ChannelPolicy.IsSelfService(ctx.Channel) ? ctx.Channel : ApplicationChannel.Website;
+
     private static void Touch(LoanApplication app, int step, JourneyContext? ctx)
     {
         app.LastSavedAt = DateTime.UtcNow;
@@ -210,6 +214,7 @@ public class JourneyService(
         if (ctx is null) return;
         app.IpAddress = ctx.IpAddress is { Length: > 64 } ip ? ip[..64] : ctx.IpAddress;
         app.UserAgent = ctx.UserAgent is { Length: > 512 } ua ? ua[..512] : ctx.UserAgent;
+        app.DeviceHash = FraudRules.DeviceHash(app.IpAddress, app.UserAgent);
     }
 
     // The cap on open applications, and the waiting period after a decline (unless staff waived it).
@@ -442,16 +447,19 @@ public class JourneyService(
         if (view.Missing.Count > 0)
             return ServiceResult<LoanApplication>.Fail($"Before you send your application: {string.Join(" ", view.Missing.Select(m => m.Message))}", 422);
 
-        app.Channel = ApplicationChannel.Website;
+        if (!ChannelPolicy.IsSelfService(app.Channel)) app.Channel = SelfServiceChannel(ctx);
         app.Status = ApplicationStatus.Submitted;
         app.SubmittedAt = DateTime.UtcNow;
         app.SubmissionKey = key ?? Guid.NewGuid().ToString("N");
         Touch(app, 6, ctx);
-        db.Audit("LoanApplication.Submitted", app, $"Website; IP {app.IpAddress}");
+        db.Audit("LoanApplication.Submitted", app, $"{app.Channel}; IP {app.IpAddress}");
         await db.SaveChangesAsync(ct);
 
         var run = await origination.AssessAndDecideAsync(app, InsuranceCover.None, null, ct);
         await db.SaveChangesAsync(ct);
+
+        // Fraud rules only ever send an application to a credit officer. They never decline it.
+        if (fraud is not null) await fraud.CheckSubmissionAsync(app, ct);
 
         if (await TryCreateOfferAsync(app, run, ct) is not null) await db.SaveChangesAsync(ct);
         return ServiceResult<LoanApplication>.Success(app);
@@ -653,7 +661,8 @@ public class JourneyService(
 
         var view = new OutcomeView
         {
-            LoanApplicationId = applicationId, State = status.Value!.State.ToString(), MessageText = status.Value.Message, UserId = user.UserId
+            LoanApplicationId = applicationId, State = status.Value!.State.ToString(), MessageText = status.Value.Message, UserId = user.UserId,
+            Channel = (channels?.Channel ?? ApplicationChannel.Website).ToString()
         };
         db.OutcomeViews.Add(view);
         db.Audit("OutcomeView.Shown", view, $"{status.Value.State} shown for {status.Value.ApplicationNumber}");

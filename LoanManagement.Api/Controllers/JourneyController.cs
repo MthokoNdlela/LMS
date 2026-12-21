@@ -4,6 +4,7 @@ using LoanManagement.Api.Services;
 using LoanManagement.Api.Services.Nca;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace LoanManagement.Api.Controllers;
 
@@ -32,9 +33,9 @@ public class UploadDocumentRequest
 [Route("api/journey")]
 [Authorize(Roles = Roles.Applicant)]
 public class JourneyController(
-    JourneyService journey, WebContractingService web, DocumentUploadService uploads, IAccess access) : ApiControllerBase
+    JourneyService journey, WebContractingService web, DocumentUploadService uploads, IAccess access, IChannelContext channels) : ApiControllerBase
 {
-    private JourneyContext Context => new(HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString());
+    private JourneyContext Context => new(HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), channels.Channel);
 
     private async Task<int?> CustomerAsync(CancellationToken ct) => await access.CustomerIdAsync(ct);
 
@@ -55,6 +56,7 @@ public class JourneyController(
         return draft is null ? NoContent() : Ok(await journey.BuildDraftViewAsync(draft, ct));
     }
 
+    [EnableRateLimiting("submit")]
     [HttpPost("applications")]
     public async Task<ActionResult> Start(StartApplicationRequest r, CancellationToken ct)
     {
@@ -91,6 +93,7 @@ public class JourneyController(
         return result.Ok ? FromResult(await journey.DraftViewAsync(c, id, ct)) : Problem(statusCode: result.Status, detail: result.Error);
     }
 
+    [EnableRateLimiting("submit")]
     [HttpPost("applications/{id:int}/documents")]
     [RequestSizeLimit(UploadedFilesLimit)]
     [RequestFormLimits(MultipartBodyLengthLimit = UploadedFilesLimit)]
@@ -107,6 +110,7 @@ public class JourneyController(
 
     private const long UploadedFilesLimit = Services.Nca.UploadedFiles.MaxBytes + 500_000;
 
+    [EnableRateLimiting("submit")]
     [HttpPost("applications/{id:int}/submit")]
     public async Task<ActionResult> Submit(int id, SubmitRequest r, CancellationToken ct)
     {

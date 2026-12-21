@@ -36,10 +36,14 @@ export const routes: Routes = [
       { path: 'collections', canActivate: [adminGuard], loadComponent: () => import('./pages/oversight/work-queues').then((m) => m.WorkQueues) },
       { path: 'compliance/console', canActivate: [roleGuard('Administrator', 'ComplianceOfficer', 'Auditor')], loadComponent: () => import('./pages/oversight/compliance-console').then((m) => m.ComplianceConsole) },
       { path: 'admin/users', canActivate: [roleGuard('Administrator')], loadComponent: () => import('./pages/admin/users').then((m) => m.UsersPage) },
+      // The support console and the fraud flag queue (staff who help customers; the API checks the role again).
+      { path: 'support', canActivate: [roleGuard('Administrator', 'ComplianceOfficer', 'CreditOfficer', 'CollectionsAgent', 'Finance')], loadComponent: () => import('./pages/support/support-console').then((m) => m.SupportConsole) },
+      { path: 'fraud', canActivate: [roleGuard('Administrator', 'ComplianceOfficer', 'CreditOfficer', 'CollectionsAgent', 'Finance')], loadComponent: () => import('./pages/support/flag-queue').then((m) => m.FlagQueue) },
       // Applicants land on their account dashboard.
       { path: 'home', pathMatch: 'full', redirectTo: 'account' },
       { path: 'account', pathMatch: 'full', loadComponent: () => import('./pages/dashboard/applicant-home').then((m) => m.ApplicantHome) },
       { path: 'account/inbox', canActivate: [applicantGuard], loadComponent: () => import('./pages/portal/inbox').then((m) => m.Inbox) },
+      { path: 'account/information', canActivate: [applicantGuard], loadComponent: () => import('./pages/portal/my-information').then((m) => m.MyInformation) },
       { path: 'account/verify', loadComponent: () => import('./pages/consumer/verify').then((m) => m.ConsumerVerify) },
       { path: 'account/preferences', loadComponent: () => import('./pages/consumer/preferences').then((m) => m.ConsumerPreferences) },
       // Shared: Admins see everything, Applicants only their own records (the API scopes the data).

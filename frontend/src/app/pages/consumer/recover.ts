@@ -2,11 +2,12 @@ import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api } from '../../core/api';
 import { apiError } from '../../core/errors';
+import { I18n, TranslatePipe } from '../../core/i18n';
 
 // 10.2 account recovery: a code to the email address on the account, then a new password.
 @Component({
   selector: 'app-consumer-recover',
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   styles: `
     :host { display: block; max-width: 520px; }
     h1 { color: #12355b; margin-top: 0; }
@@ -20,29 +21,30 @@ import { apiError } from '../../core/errors';
     .btn[disabled] { opacity: .6; }
   `,
   template: `
-    <h1>Reset your password</h1>
+    <h1>{{ 'recover.title' | t }}</h1>
     @if (error()) { <div class="error" role="alert">{{ error() }}</div> }
     @if (done()) {
-      <div class="ok" role="status">Your password has been changed. <a routerLink="/login">Sign in</a>.</div>
+      <div class="ok" role="status">{{ 'recover.done' | t }} <a routerLink="/login">{{ 'recover.signIn' | t }}</a>.</div>
     } @else if (!sent()) {
-      <p>Enter the email address you signed up with. We will send a code to it.</p>
-      <div class="field"><label for="who">Email address</label><input #who id="who" type="email" autocomplete="email" /></div>
-      <button class="btn" type="button" [disabled]="busy()" (click)="start(who.value)">Send me a code</button>
+      <p>{{ 'recover.intro' | t }}</p>
+      <div class="field"><label for="who">{{ 'common.email' | t }}</label><input #who id="who" type="email" autocomplete="email" /></div>
+      <button class="btn" type="button" [disabled]="busy()" (click)="start(who.value)">{{ 'recover.send' | t }}</button>
     } @else {
-      <p>If there is an account for that email address, we have sent a code to it. Enter it below with your new password.</p>
-      <div class="field"><label for="code">Code</label><input #code id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" /></div>
+      <p>{{ 'recover.sent' | t }}</p>
+      <div class="field"><label for="code">{{ 'common.code' | t }}</label><input #code id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" /></div>
       <div class="field">
-        <label for="pw">New password</label>
-        <input #pw id="pw" type="password" autocomplete="new-password" />
-        <span class="hint">At least 10 characters, with a capital letter, a small letter and a number.</span>
+        <label for="pw">{{ 'recover.newPassword' | t }}</label>
+        <input #pw id="pw" type="password" autocomplete="new-password" aria-describedby="pw-hint" />
+        <span class="hint" id="pw-hint">{{ 'common.passwordHint' | t }}</span>
       </div>
-      <button class="btn" type="button" [disabled]="busy()" (click)="complete(code.value, pw.value)">Change my password</button>
+      <button class="btn" type="button" [disabled]="busy()" (click)="complete(code.value, pw.value)">{{ 'recover.change' | t }}</button>
     }
-    <p style="margin-top:1.5rem"><a routerLink="/login">Back to sign in</a></p>
+    <p style="margin-top:1.5rem"><a routerLink="/login">{{ 'recover.back' | t }}</a></p>
   `,
 })
 export class ConsumerRecover {
   private readonly api = inject(Api);
+  private readonly i18n = inject(I18n);
 
   protected readonly busy = signal(false);
   protected readonly sent = signal(false);
@@ -52,7 +54,7 @@ export class ConsumerRecover {
 
   protected start(identifier: string): void {
     this.identifier = identifier.trim();
-    if (!this.identifier) { this.error.set('Enter your email address.'); return; }
+    if (!this.identifier) { this.error.set(this.i18n.t('recover.needEmail')); return; }
     this.busy.set(true);
     this.error.set(null);
     this.api.postJson('consumer/recovery/start', { identifier: this.identifier }).subscribe({

@@ -5,6 +5,7 @@ import { Api } from '../../core/api';
 import { apiError } from '../../core/errors';
 import { InboxState } from '../../core/inbox-state';
 import { InboxItem, InboxMessage, InboxPage, channelLabel, inboxKindLabel, unreadLabel } from '../../core/portal';
+import { TranslatePipe } from '../../core/i18n';
 
 const PAGE = 50;
 
@@ -12,17 +13,17 @@ const PAGE = 50;
 // delivered and read. A courtesy copy of a legal notice says so: the notice itself is delivered the way the law requires.
 @Component({
   selector: 'app-inbox',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, RouterLink, TranslatePipe],
   template: `
     <div class="page">
       <div class="page-header">
-        <h1>My messages</h1>
+        <h1>{{ 'inbox.title' | t }}</h1>
         <span class="sub" aria-live="polite">{{ unreadText() }}</span>
         <span class="spacer"></span>
-        <a class="btn" routerLink="/account/preferences">How we contact me</a>
-        <a class="btn" routerLink="/account">Back to my account</a>
+        <a class="btn" routerLink="/account/preferences">{{ 'inbox.contactMe' | t }}</a>
+        <a class="btn" routerLink="/account">{{ 'inbox.back' | t }}</a>
       </div>
-      <p class="muted">Every statement, notice, reminder and letter we send you is kept here. You can change your email, cell phone number and how you want to hear from us on the preferences page.</p>
+      <p class="muted">{{ 'inbox.intro' | t }}</p>
 
       <div aria-live="polite">
         @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
@@ -30,63 +31,63 @@ const PAGE = 50;
       </div>
 
       <div class="toolbar">
-        <label class="check"><input type="checkbox" [checked]="unreadOnly()" (change)="setUnreadOnly($any($event.target).checked)" /> Show only messages I have not read</label>
-        <label for="kind" class="muted">Kind</label>
+        <label class="check"><input type="checkbox" [checked]="unreadOnly()" (change)="setUnreadOnly($any($event.target).checked)" /> {{ 'inbox.unreadOnly' | t }}</label>
+        <label for="kind" class="muted">{{ 'inbox.kind' | t }}</label>
         <select id="kind" (change)="setKind($any($event.target).value)">
-          <option value="">All messages</option>
+          <option value="">{{ 'inbox.all' | t }}</option>
           @for (k of kinds; track k) { <option [value]="k">{{ label(k) }}</option> }
         </select>
         <span class="spacer"></span>
-        <button class="btn" type="button" [disabled]="unread() === 0" (click)="readAll()">Mark everything as read</button>
+        <button class="btn" type="button" [disabled]="unread() === 0" (click)="readAll()">{{ 'inbox.readAll' | t }}</button>
       </div>
 
       <div class="inbox">
-        <section aria-label="Message list">
+        <section [attr.aria-label]="'inbox.list' | t">
           @if (loading()) {
-            <p class="muted">Loading your messages...</p>
+            <p class="muted">{{ 'inbox.loading' | t }}</p>
           } @else if (items().length === 0) {
-            <div class="card empty">You have no messages here.</div>
+            <div class="card empty">{{ 'inbox.none' | t }}</div>
           } @else {
             <ul class="list" role="list">
               @for (m of items(); track m.id) {
                 <li>
                   <button type="button" class="item" [class.current]="current()?.id === m.id" [attr.aria-current]="current()?.id === m.id ? 'true' : null" (click)="open(m)">
                     <span class="line">
-                      @if (!m.readAt) { <span class="badge warn">New</span> }
+                      @if (!m.readAt) { <span class="badge warn">{{ 'inbox.new' | t }}</span> }
                       <strong [class.read]="!!m.readAt">{{ m.subject }}</strong>
                     </span>
-                    <span class="muted small">{{ label(m.kind) }} - {{ m.createdAt | date: 'medium' }}@if (m.isCourtesyCopy) { - Courtesy copy }</span>
+                    <span class="muted small">{{ label(m.kind) }} - {{ m.createdAt | date: 'medium' }}@if (m.isCourtesyCopy) { - {{ 'inbox.courtesyShort' | t }} }</span>
                     <span class="muted small">{{ m.preview }}</span>
                   </button>
                 </li>
               }
             </ul>
-            @if (items().length < total()) { <div class="actions"><button class="btn" type="button" (click)="more()">Show older messages</button></div> }
+            @if (items().length < total()) { <div class="actions"><button class="btn" type="button" (click)="more()">{{ 'inbox.older' | t }}</button></div> }
           }
         </section>
 
-        <section aria-label="Message">
+        <section [attr.aria-label]="'inbox.message' | t">
           @if (current(); as m) {
             <article class="card">
               <h2>{{ m.subject }}</h2>
               <p class="muted">
-                {{ label(m.kind) }}. Sent {{ m.sentAt ? (m.sentAt | date: 'medium') : 'not yet' }} by {{ channel(m.channel) }}.
-                @if (m.deliveredAt) { Delivered {{ m.deliveredAt | date: 'medium' }}. } @else { We have no delivery confirmation yet. }
-                @if (m.readAt) { You read it {{ m.readAt | date: 'medium' }}. }
+                {{ label(m.kind) }}. {{ 'inbox.sent' | t }} {{ m.sentAt ? (m.sentAt | date: 'medium') : ('inbox.notYet' | t) }} {{ 'inbox.by' | t }} {{ channel(m.channel) }}.
+                @if (m.deliveredAt) { {{ 'inbox.delivered' | t }} {{ m.deliveredAt | date: 'medium' }}. } @else { {{ 'inbox.noDelivery' | t }} }
+                @if (m.readAt) { {{ 'inbox.youRead' | t }} {{ m.readAt | date: 'medium' }}. }
               </p>
               @if (m.isCourtesyCopy) {
-                <div class="alert warn" role="note"><strong>This is a courtesy copy.</strong> {{ m.routeNote }}</div>
+                <div class="alert warn" role="note"><strong>{{ 'inbox.courtesy' | t }}</strong> {{ m.routeNote }}</div>
               } @else if (m.routeNote) {
                 <div class="alert info" role="note">{{ m.routeNote }}</div>
               }
               <pre class="document">{{ m.body }}</pre>
               <div class="actions">
-                <button class="btn" type="button" (click)="markUnread(m)">Mark as not read</button>
-                <a class="btn" routerLink="/account">My documents and requests</a>
+                <button class="btn" type="button" (click)="markUnread(m)">{{ 'inbox.markUnread' | t }}</button>
+                <a class="btn" routerLink="/account">{{ 'inbox.docsRequests' | t }}</a>
               </div>
             </article>
           } @else {
-            <div class="card empty">Choose a message to read it.</div>
+            <div class="card empty">{{ 'inbox.choose' | t }}</div>
           }
         </section>
       </div>

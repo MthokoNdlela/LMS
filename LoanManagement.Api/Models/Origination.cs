@@ -42,7 +42,10 @@ public enum ApplicationChannel
 {
     Staff = 1,
     Website = 2,
-    Telephone = 3
+    Telephone = 3,
+    Mobile = 4,
+    Ussd = 5,
+    WhatsApp = 6
 }
 
 public enum VerificationResult

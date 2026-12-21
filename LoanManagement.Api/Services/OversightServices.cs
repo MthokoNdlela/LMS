@@ -313,6 +313,18 @@ public class RecordsService(AppDbContext db, IRegulatoryParameters parameters, I
         return r;
     }
 
+    // The consumer asks for the information held about them (requirement 10.13). One request is open at a time; the
+    // answer is prepared by the compliance officer and is due within the configured number of days.
+    public async Task<ServiceResult<AccessRequest>> OpenOwnAccessRequestAsync(int customerId, CancellationToken ct)
+    {
+        if (await db.AccessRequests.AnyAsync(a => a.CustomerId == customerId && a.Status == AccessRequestStatus.Open, ct))
+            return ServiceResult<AccessRequest>.Fail("You already have a request open. We will answer it by its due date.");
+        return ServiceResult<AccessRequest>.Success(await OpenAccessRequestAsync(customerId, ct));
+    }
+
+    public async Task<List<AccessRequest>> AccessRequestsForAsync(int customerId, CancellationToken ct) =>
+        await db.AccessRequests.AsNoTracking().Where(a => a.CustomerId == customerId).OrderByDescending(a => a.RequestedAt).ToListAsync(ct);
+
     // Everything held about the consumer, as one bundle with a hash so that what was handed over can be proved.
     public async Task<ServiceResult<object>> AnswerAccessRequestAsync(int id, CancellationToken ct)
     {

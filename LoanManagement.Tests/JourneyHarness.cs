@@ -31,6 +31,11 @@ public class JourneyHarness
     public DocumentUploadService Uploads { get; private set; } = null!;
     public RegulatoryParameters Parameters { get; private set; } = null!;
     public JourneyContext Ctx { get; } = new("10.0.0.7", "TestBrowser/1.0");
+    public FraudService Fraud { get; private set; } = null!;
+    private Func<FraudService?, JourneyService> _makeJourney = null!;
+
+    // The same journey service with the fraud rules switched on.
+    public JourneyService JourneyWithFraud() => _makeJourney(Fraud);
 
     public static readonly byte[] Pdf = Encoding.ASCII.GetBytes("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF");
 
@@ -69,8 +74,10 @@ public class JourneyHarness
         j.Parameters = parameters;
         var gate = new LendingGate(db, parameters);
         var company = Options.Create(new CompanyOptions { Name = "Test Lender (Pty) Ltd", RegisteredAddress = "10 Church Street, Durban" });
-        j.Journey = new JourneyService(db, j.H.Origination, j.H.Contracting, parameters, gate, new BusinessDays(db), new FakeNumbers(), j.Who,
-            new Templates(db), j.H.Delivery, company, Options.Create(new BureauOptions { Name = "Test Bureau" }));
+        j.Fraud = new FraudService(db, parameters, j.Who);
+        j._makeJourney = fraud => new JourneyService(db, j.H.Origination, j.H.Contracting, parameters, gate, new BusinessDays(db), new FakeNumbers(), j.Who,
+            new Templates(db), j.H.Delivery, company, Options.Create(new BureauOptions { Name = "Test Bureau" }), fraud);
+        j.Journey = j._makeJourney(null);
         var marketing = new MarketingService(db, parameters, j.C.Sender, j.Who);
         j.Web = new WebContractingService(db, j.H.Contracting, j.H.Origination, j.Who, marketing, parameters);
         j.Uploads = new DocumentUploadService(db, new MockMalwareScanner(), gate, j.Who);

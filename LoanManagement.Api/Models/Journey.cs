@@ -60,6 +60,7 @@ public class OutcomeView
     public string State { get; set; } = string.Empty;
     public string MessageText { get; set; } = string.Empty;
     public int? UserId { get; set; }
+    public string Channel { get; set; } = "Website";
     public DateTime ViewedAt { get; set; } = DateTime.UtcNow;
 }
 
@@ -143,4 +144,5 @@ public class JourneyStepRecord
     public string? Detail { get; set; }
     public DateTime CompletedAt { get; set; } = DateTime.UtcNow;
     public string CompletedBy { get; set; } = string.Empty;
+    public string Channel { get; set; } = "Website";
 }

@@ -3,6 +3,7 @@ using LoanManagement.Api.Models;
 using LoanManagement.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace LoanManagement.Api.Controllers;
 
@@ -24,6 +25,7 @@ public class BankingController(BankAccountService accounts, DebitOrderAuthorityS
         await CustomerAsync(ct) is { } c ? FromResult(await accounts.ScreenAsync(c, ct)) : NotFound();
 
     [HttpPut("bank-account")]
+    [EnableRateLimiting("submit")]
     public async Task<ActionResult> SaveAccount(BankDetailsRequest r, CancellationToken ct) =>
         await CustomerAsync(ct) is { } c
             ? FromResult(await accounts.SubmitAsync(c, access.UserId, new BankDetailsInput(r.BankName, r.BranchCode, r.AccountNumber, r.AccountType, r.HolderName, r.StepUpToken), ct))

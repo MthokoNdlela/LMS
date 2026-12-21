@@ -11,7 +11,7 @@ namespace LoanManagement.Api.Controllers;
 // Quotation, understanding step, agreement and signing. Applicants work on their own application; staff can act
 // for a consumer who is with them (and are the only ones who can record an in person signature).
 [Route("api/loan-applications/{applicationId:int}")]
-public class ContractingController(AppDbContext db, IAccess access, IContracting contracting) : ApiControllerBase
+public class ContractingController(AppDbContext db, IAccess access, IContracting contracting, IChannelContext? channels = null) : ApiControllerBase
 {
     [HttpPost("quotation")]
     public async Task<ActionResult<QuotationResponse>> CreateQuotation(int applicationId, QuotationRequest request, CancellationToken ct)
@@ -118,7 +118,7 @@ public class ContractingController(AppDbContext db, IAccess access, IContracting
             agreement,
             new SignRequest(request.Method, request.Location, request.Device,
                 HttpContext.Connection.RemoteIpAddress?.ToString(), access.IsStaff, signer, request.Place, request.PrivateDwellingException,
-                access.IsStaff ? null : access.UserId, request.StepUpToken), ct);
+                access.IsStaff ? null : access.UserId, request.StepUpToken, channels?.Channel), ct);
         if (!result.Ok) return Failure(result);
 
         var loan = await db.Loans.AsNoTracking().Include(l => l.Customer).Include(l => l.LoanProduct).Include(l => l.Schedule)

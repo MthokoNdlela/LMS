@@ -144,16 +144,24 @@ public record PreferenceView(PreferenceKind Kind, string Value, string? Detail, 
 public record ConsumerProfile(
     int CustomerId, string FirstName, string LastName, string MaskedId, string Email, string Mobile, bool EmailVerified, bool MobileVerified,
     bool IdentityVerified, string Language, DeliveryChannel DocumentDelivery, string? NoticeAddress, string? NoticeEmail,
-    Section129Delivery Section129, string? Section129Location, bool PreferencesComplete, IReadOnlyList<string> Missing, IReadOnlyList<PreferenceView> History);
+    Section129Delivery Section129, string? Section129Location, bool PreferencesComplete, IReadOnlyList<string> Missing, IReadOnlyList<PreferenceView> History,
+    string UiLanguage = "en");
+
+public record UiLanguageResult(string UiLanguage, string DocumentLanguage, bool DocumentLanguageChanged, string Message);
 
 public record WordingView(PreferenceKind Kind, string Text, string Version, bool NeedsStepUp);
 
 // ---- 10.2 Consumer registration, preferences, step-up checks, recovery and duplicate review ----
 
 public class ConsumerService(
-    AppDbContext db, OtpService otp, IIdentityVerifier verifier, ILendingGate gate, ICurrentUser user)
+    AppDbContext db, OtpService otp, IIdentityVerifier verifier, ILendingGate gate, ICurrentUser user, FraudService? fraud = null, IChannelContext? channels = null)
 {
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+
+    // The languages the screens are translated into (10.12). Documents also need approved templates in that language.
+    public static readonly string[] UiLanguages = ["en", "zu", "af"];
+
+    private string ChannelName => (channels?.Channel ?? ApplicationChannel.Website).ToString();
 
     private static readonly ServiceResult<RegisterOutcome> Generic = ServiceResult<RegisterOutcome>.Fail(
         "We could not create an account with these details. If you already have an account, use \"Forgot your password\". Otherwise contact us.", 409);
@@ -338,6 +346,7 @@ public class ConsumerService(
         customer.UpdatedAt = DateTime.UtcNow;
         db.Audit("Consumer.ContactChanged", customer, "Contact details changed with a step-up check");
         await db.SaveChangesAsync(ct);
+        if (fraud is not null && (phoneChanged || emailChanged)) await fraud.CheckDetailsChangeAsync(customer.Id, FraudRules.ContactChange, ct);
 
         string? mobileCode = null, emailCode = null;
         if (phoneChanged) mobileCode = (await otp.IssueAsync(account, OtpPurpose.VerifyMobile, DeliveryChannel.Sms, account.Phone!, customer, ct)).Value?.TestCode;
@@ -416,7 +425,7 @@ public class ConsumerService(
         var record = new PreferenceRecord
         {
             CustomerId = customer.Id, Kind = input.Kind, Value = value, Detail = detail, WordingVersion = PreferenceWording.Version,
-            WordingText = PreferenceWording.Text(input.Kind), Channel = "Website", RecordedBy = account.Username
+            WordingText = PreferenceWording.Text(input.Kind), Channel = ChannelName, RecordedBy = account.Username
         };
         db.PreferenceRecords.Add(record);
         customer.UpdatedAt = DateTime.UtcNow;
@@ -449,7 +458,39 @@ public class ConsumerService(
             c.Id, c.FirstName, c.LastName, c.NationalIdNumber.Length > 4 ? new string('*', c.NationalIdNumber.Length - 4) + c.NationalIdNumber[^4..] : "****",
             account.Email ?? c.Email, account.Phone ?? c.Phone ?? "", account.EmailVerifiedAt is not null, account.PhoneVerifiedAt is not null, verified,
             c.PreferredLanguage, c.PreferredDelivery, address, c.NoticeEmail, c.Section129Delivery, c.Section129Location, missing.Count == 0, missing,
-            history.Select(h => new PreferenceView(h.Kind, h.Value, h.Detail, h.WordingVersion, h.RecordedAt)).ToList()));
+            history.Select(h => new PreferenceView(h.Kind, h.Value, h.Detail, h.WordingVersion, h.RecordedAt)).ToList(), account.UiLanguage));
+    }
+
+    // The language the screens are shown in. It needs no step-up check. When the company also has approved documents in that
+    // language, the document language follows (and is recorded like any other preference); otherwise documents stay as they were.
+    public async Task<ServiceResult<UiLanguageResult>> SetUiLanguageAsync(int userId, string? language, CancellationToken ct)
+    {
+        if (await LoadAsync(userId, ct) is not { } who) return ServiceResult<UiLanguageResult>.Fail("Account not found.", 404);
+        var (account, customer) = who;
+        var code = (language ?? "").Trim().ToLowerInvariant();
+        if (!UiLanguages.Contains(code)) return ServiceResult<UiLanguageResult>.Fail("That language is not available yet.", 422);
+
+        account.UiLanguage = code;
+        db.Audit("Consumer.UiLanguageChanged", account, code);
+
+        var documentChanged = false;
+        if (customer.PreferredLanguage != code && (await LanguagesAsync(ct)).Contains(code))
+        {
+            customer.PreferredLanguage = code;
+            customer.UpdatedAt = DateTime.UtcNow;
+            db.PreferenceRecords.Add(new PreferenceRecord
+            {
+                CustomerId = customer.Id, Kind = PreferenceKind.Language, Value = code, WordingVersion = PreferenceWording.Version,
+                WordingText = PreferenceWording.Text(PreferenceKind.Language), Channel = ChannelName, RecordedBy = account.Username
+            });
+            documentChanged = true;
+        }
+        await db.SaveChangesAsync(ct);
+
+        var message = documentChanged || customer.PreferredLanguage == code
+            ? "Your language is saved. Your documents will use it."
+            : "Your language is saved for the screens. Your documents stay in " + customer.PreferredLanguage + " until we have approved documents in your language.";
+        return ServiceResult<UiLanguageResult>.Success(new UiLanguageResult(code, customer.PreferredLanguage, documentChanged, message));
     }
 
     // ---- Account recovery ----

@@ -7,6 +7,7 @@ import { apiError } from '../../core/errors';
 import { StatusView, nextRoute } from '../../core/journey';
 import { ApplicationDetail } from '../applications/application-detail';
 import { IdleGuard } from './idle-guard';
+import { I18n, TranslatePipe } from '../../core/i18n';
 
 const POLL_MS = 3000;
 const POLL_LIMIT = 15;
@@ -15,92 +16,93 @@ const POLL_LIMIT = 15;
 // record and the assessment agree; every message shown is logged.
 @Component({
   selector: 'app-application-status',
-  imports: [RouterLink, DecimalPipe, DatePipe, IdleGuard],
+  imports: [RouterLink, DecimalPipe, DatePipe, IdleGuard, TranslatePipe],
   template: `
     <app-idle-guard />
     <div class="page">
-      <div class="page-header"><h1>My application</h1>@if (status(); as s) { <span class="sub">{{ s.applicationNumber }}</span> }</div>
-      @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
-      @if (notice()) { <div class="alert success" role="status">{{ notice() }}</div> }
+      <div class="page-header"><h1>{{ 'status.title' | t }}</h1>@if (status(); as s) { <span class="sub">{{ s.applicationNumber }}</span> }</div>
+      <div role="alert">@if (error()) { <div class="alert error">{{ error() }}</div> }</div>
+      <div role="status" aria-live="polite">@if (notice()) { <div class="alert success">{{ notice() }}</div> }</div>
 
       @if (status(); as s) {
         <section class="card" aria-labelledby="state-title">
           <h2 id="state-title">{{ title(s.state) }}</h2>
           <p class="message" role="status" aria-live="polite">{{ s.message }}</p>
           @if (s.shouldPoll) {
-            <p class="muted" aria-live="polite">{{ polling() ? 'Checking for the result…' : 'We stopped checking. Refresh this page to see if there is news.' }}</p>
+            <p class="muted" aria-live="polite">{{ (polling() ? 'status.checking' : 'status.stopped') | t }}</p>
           }
-          <p class="muted">R{{ s.requestedAmount | number: '1.2-2' }} over {{ s.termMonths }} month{{ s.termMonths === 1 ? '' : 's' }}
-            @if (s.submittedAt) { &middot; sent {{ s.submittedAt | date: 'medium' }} }</p>
+          <p class="muted">{{ 'status.summary' | t: { amount: (s.requestedAmount | number: '1.2-2'), months: s.termMonths } }}
+            @if (s.submittedAt) { &middot; {{ 'status.sent' | t }} {{ s.submittedAt | date: 'medium' }} }</p>
 
           @switch (s.state) {
-            @case ('Draft') { <div class="actions"><a class="btn primary" routerLink="/apply">Carry on with my application</a></div> }
-            @case ('Approved') { <div class="actions"><a class="btn primary" [routerLink]="next(s)">See my quotation</a></div> }
-            @case ('Expired') { <div class="actions"><a class="btn primary" [routerLink]="next(s)">Ask for a new quotation</a></div> }
+            @case ('Draft') { <div class="actions"><a class="btn primary" routerLink="/apply">{{ 'status.carryOn' | t }}</a></div> }
+            @case ('Approved') { <div class="actions"><a class="btn primary" [routerLink]="next(s)">{{ 'status.seeQuote' | t }}</a></div> }
+            @case ('Expired') { <div class="actions"><a class="btn primary" [routerLink]="next(s)">{{ 'status.newQuote' | t }}</a></div> }
             @case ('Signed') {
-              @if (s.loanId) { <div class="actions"><a class="btn primary" [routerLink]="['/loans', s.loanId]">See my loan</a> <a class="btn" [routerLink]="['/loans', s.loanId, 'payout']">Set up my payout</a></div> }
-              @if (!s.evidenceComplete) { <p class="muted">We are still finishing the paperwork for your agreement.</p> }
+              @if (s.loanId) { <div class="actions"><a class="btn primary" [routerLink]="['/loans', s.loanId]">{{ 'settle.seeLoan' | t }}</a> <a class="btn" [routerLink]="['/loans', s.loanId, 'payout']">{{ 'status.payout' | t }}</a></div> }
+              @if (!s.evidenceComplete) { <p class="muted">{{ 'status.paperwork' | t }}</p> }
             }
           }
 
           @if (s.state === 'Referred' && s.progress?.understanding === 'WaitingForStaff') {
-            <p>One of our staff members will call or write to explain the loan to you before we go on.</p>
+            <p>{{ 'status.staffCall' | t }}</p>
           }
         </section>
 
         @if (s.offer; as o) {
           <section class="card mt" aria-labelledby="offer-title">
-            <h2 id="offer-title">A smaller loan we can offer you</h2>
-            <p>You asked for R{{ o.originalAmount | number: '1.2-2' }}. We can offer you <strong>R{{ o.offeredAmount | number: '1.2-2' }}</strong> over {{ o.termMonths }} months.</p>
+            <h2 id="offer-title">{{ 'status.offerTitle' | t }}</h2>
+            <p>{{ 'status.offerText' | t: { asked: (o.originalAmount | number: '1.2-2'), offered: (o.offeredAmount | number: '1.2-2'), months: o.termMonths } }}</p>
             <table class="table">
+              <caption class="sr-only">{{ 'status.offerTitle' | t }}</caption>
               <tbody>
-                <tr><td>Interest rate</td><td class="num">{{ o.monthlyRatePercent }}% a month</td></tr>
-                <tr><td>Interest in total</td><td class="num">R{{ o.totalInterest | number: '1.2-2' }}</td></tr>
-                <tr><td>Initiation fee (once)</td><td class="num">R{{ o.initiationFee | number: '1.2-2' }}</td></tr>
-                <tr><td>Service fee</td><td class="num">R{{ o.serviceFeePerMonth | number: '1.2-2' }} a month</td></tr>
-                <tr><td><strong>Total cost of the loan</strong></td><td class="num"><strong>R{{ o.totalCostOfCredit | number: '1.2-2' }}</strong></td></tr>
-                <tr><td><strong>You pay back in total</strong></td><td class="num"><strong>R{{ o.totalRepayable | number: '1.2-2' }}</strong></td></tr>
-                <tr><td>First payment</td><td class="num">R{{ o.firstInstalment | number: '1.2-2' }}</td></tr>
+                <tr><td>{{ 'status.rate' | t }}</td><td class="num">{{ o.monthlyRatePercent }}% {{ 'status.aMonth' | t }}</td></tr>
+                <tr><td>{{ 'status.interestTotal' | t }}</td><td class="num">R{{ o.totalInterest | number: '1.2-2' }}</td></tr>
+                <tr><td>{{ 'status.initiation' | t }}</td><td class="num">R{{ o.initiationFee | number: '1.2-2' }}</td></tr>
+                <tr><td>{{ 'status.serviceFee' | t }}</td><td class="num">R{{ o.serviceFeePerMonth | number: '1.2-2' }} {{ 'status.aMonth' | t }}</td></tr>
+                <tr><td><strong>{{ 'status.totalCost' | t }}</strong></td><td class="num"><strong>R{{ o.totalCostOfCredit | number: '1.2-2' }}</strong></td></tr>
+                <tr><td><strong>{{ 'status.totalBack' | t }}</strong></td><td class="num"><strong>R{{ o.totalRepayable | number: '1.2-2' }}</strong></td></tr>
+                <tr><td>{{ 'status.firstPayment' | t }}</td><td class="num">R{{ o.firstInstalment | number: '1.2-2' }}</td></tr>
               </tbody>
             </table>
-            <p class="muted">{{ o.basis }} This offer is open until {{ o.expiresOn }}. We check everything again if you say yes, and then we send you a quotation. Saying yes does not sign anything.</p>
+            <p class="muted">{{ o.basis }} {{ 'status.openUntil' | t }} {{ o.expiresOn }}. {{ 'status.offerNote' | t }}</p>
             <div class="actions">
-              <button class="btn primary" type="button" [disabled]="busy()" (click)="answerOffer('accept')">Yes, I want the smaller loan</button>
-              <button class="btn" type="button" [disabled]="busy()" (click)="answerOffer('decline')">No, thank you</button>
+              <button class="btn primary" type="button" [disabled]="busy()" (click)="answerOffer('accept')">{{ 'status.yes' | t }}</button>
+              <button class="btn" type="button" [disabled]="busy()" (click)="answerOffer('decline')">{{ 'status.no' | t }}</button>
             </div>
           </section>
         }
 
         @if (s.state === 'Declined' || s.state === 'OfferedLowerAmount') {
           <section class="card mt" aria-labelledby="reason-title">
-            <h2 id="reason-title">Why was this decision made?</h2>
+            <h2 id="reason-title">{{ 'status.whyTitle' | t }}</h2>
             @if (s.reasonRequest; as r) {
               <p role="status">{{ r.message }}</p>
             } @else if (s.canAskForReasons) {
-              <p>You have the right to ask us, in writing, for the main reason. We send it to you the way you asked us to send your documents.</p>
-              <div class="actions"><button class="btn primary" type="button" [disabled]="busy()" (click)="askForReasons()">Ask for the reason in writing</button></div>
+              <p>{{ 'status.whyText' | t }}</p>
+              <div class="actions"><button class="btn primary" type="button" [disabled]="busy()" (click)="askForReasons()">{{ 'status.askWhy' | t }}</button></div>
             }
           </section>
         }
 
         @if (s.canWithdraw) {
           <section class="card mt" aria-labelledby="withdraw-title">
-            <h2 id="withdraw-title">Change your mind?</h2>
-            <p class="muted">You can withdraw your application at any time before you sign an agreement. You do not pay anything.</p>
+            <h2 id="withdraw-title">{{ 'status.changeMind' | t }}</h2>
+            <p class="muted">{{ 'status.withdrawText' | t }}</p>
             @if (!confirming()) {
-              <button class="btn danger" type="button" (click)="confirming.set(true)">Withdraw my application</button>
+              <button class="btn danger" type="button" (click)="confirming.set(true)">{{ 'status.withdraw' | t }}</button>
             } @else {
-              <p role="alert"><strong>Are you sure?</strong> We will stop working on this application.</p>
+              <p role="alert"><strong>{{ 'status.sure' | t }}</strong> {{ 'status.sureText' | t }}</p>
               <div class="actions">
-                <button class="btn danger" type="button" [disabled]="busy()" (click)="withdraw()">Yes, withdraw it</button>
-                <button class="btn" type="button" (click)="confirming.set(false)">No, keep it</button>
+                <button class="btn danger" type="button" [disabled]="busy()" (click)="withdraw()">{{ 'status.yesWithdraw' | t }}</button>
+                <button class="btn" type="button" (click)="confirming.set(false)">{{ 'status.keep' | t }}</button>
               </div>
             }
           </section>
         }
 
-        <p class="mt"><a routerLink="/account">Back to my account</a></p>
-      } @else if (!error()) { <p>Loading…</p> }
+        <p class="mt"><a routerLink="/account">{{ 'inbox.back' | t }}</a></p>
+      } @else if (!error()) { <p>{{ 'common.loading' | t }}</p> }
     </div>
   `,
   styles: `.message { font-size: 1.1rem; } .btn { min-height: 44px; }`,
@@ -108,6 +110,7 @@ const POLL_LIMIT = 15;
 export class ApplicationStatusPage implements OnInit, OnDestroy {
   private readonly api = inject(Api);
   private readonly route = inject(ActivatedRoute);
+  private readonly i18n = inject(I18n);
 
   protected readonly status = signal<StatusView | null>(null);
   protected readonly error = signal<string | null>(null);
@@ -131,11 +134,9 @@ export class ApplicationStatusPage implements OnInit, OnDestroy {
   }
 
   protected title(state: string): string {
-    return ({
-      Draft: 'Not sent yet', Received: 'We have your application', BeingAssessed: 'We are checking it', Referred: 'A staff member is looking at it',
-      Approved: 'You can now see your quotation', OfferedLowerAmount: 'We can offer you a smaller loan', Declined: 'We cannot offer you a loan now',
-      Expired: 'Your quotation has expired', Withdrawn: 'You withdrew this application', Signed: 'Your loan is in place',
-    } as Record<string, string>)[state] ?? state;
+    const key = `status.state.${state}`;
+    const text = this.i18n.t(key);
+    return text === key ? state : text;
   }
 
   protected next(s: StatusView): string[] {
@@ -177,15 +178,15 @@ export class ApplicationStatusPage implements OnInit, OnDestroy {
   }
 
   protected withdraw(): void {
-    this.act(this.api.postJson(`journey/applications/${this.id}/withdraw`), 'Your application was withdrawn.');
+    this.act(this.api.postJson(`journey/applications/${this.id}/withdraw`), this.i18n.t('status.withdrawn'));
   }
 
   protected askForReasons(): void {
-    this.act(this.api.postJson(`journey/applications/${this.id}/reasons`), 'We have your request.');
+    this.act(this.api.postJson(`journey/applications/${this.id}/reasons`), this.i18n.t('status.haveRequest'));
   }
 
   protected answerOffer(decision: 'accept' | 'decline'): void {
-    this.act(this.api.postJson(`journey/applications/${this.id}/offer/${decision}`), decision === 'accept' ? 'Thank you. We have checked again and made your quotation.' : 'We have noted that you do not want the smaller loan.');
+    this.act(this.api.postJson(`journey/applications/${this.id}/offer/${decision}`), this.i18n.t(decision === 'accept' ? 'status.accepted' : 'status.declinedOffer'));
   }
 }
 

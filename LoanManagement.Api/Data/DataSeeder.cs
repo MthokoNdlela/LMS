@@ -155,6 +155,11 @@ public static class DataSeeder
         yield return P(ReminderDaysBefore, "Days before an instalment is due that a payment reminder is sent", "Communications", num, "3", "days", "Company policy; requirement 10.11", confirm, false);
         yield return P(MaxContactsPerWeek, "Most reminders, arrears messages and marketing contacts one consumer may get in a week", "Communications", num, "3", "contacts", "Company policy; requirement 10.11", confirm, false);
         yield return P(ArrearsMessageAfterDays, "Days after a due date, with the instalment unpaid, before the first arrears message is sent", "Communications", num, "3", "days", "Company policy; requirement 10.11", confirm, false);
+        yield return P(FraudDeviceApplications24h, "Applications from one device (address and browser) in 24 hours that send the application to a credit officer", "Fraud", num, "3", "applications", "Company policy; requirement 10.13", confirm, false);
+        yield return P(FraudRapidReapplicationHours, "An application sent within this time of the same person's earlier application goes to a credit officer", "Fraud", num, "24", "hours", "Company policy; requirement 10.13", confirm, false);
+        yield return P(FraudRecentBankChangeHours, "A bank account added or changed within this time before an application goes to a credit officer", "Fraud", num, "24", "hours", "Company policy; requirement 10.13", confirm, false);
+        yield return P(SupportUnverifiedDays, "Days after sign-up with a phone or email still unverified before the person shows in the support queue", "Support", num, "3", "days", "Company policy; requirement 10.14", confirm, false);
+        yield return P(SupportDraftIdleDays, "Days a draft application sits unchanged before the person shows in the support queue", "Support", num, "7", "days", "Company policy; requirement 10.14", confirm, false);
         yield return P(Form39AnnualDueMonth, "Form 39 statistical return, annual due month", "Returns", num, "2", "month", "Regulation 64", verified);
         yield return P(Form39AnnualDueDay, "Form 39 statistical return, annual due day", "Returns", num, "15", "day", "Regulation 64", verified);
         yield return P(Form39QuarterlyDisbursementThreshold, "Form 39 becomes quarterly above these annual disbursements", "Returns", dec, "15000000", "ZAR", "Regulation 64", verified);

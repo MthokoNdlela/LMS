@@ -86,6 +86,11 @@ public static class ParameterKeys
     public const string ReminderDaysBefore = "communications.reminder_days_before";
     public const string MaxContactsPerWeek = "communications.max_contacts_per_week";
     public const string ArrearsMessageAfterDays = "communications.arrears_message_after_days";
+    public const string FraudDeviceApplications24h = "fraud.device_applications_24h";
+    public const string FraudRapidReapplicationHours = "fraud.rapid_reapplication_hours";
+    public const string FraudRecentBankChangeHours = "fraud.recent_bank_change_hours";
+    public const string SupportUnverifiedDays = "support.unverified_days";
+    public const string SupportDraftIdleDays = "support.draft_idle_days";
 }
 
 public class ParameterMissingException(string key, DateOnly asAt)

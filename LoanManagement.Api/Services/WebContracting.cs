@@ -51,9 +51,12 @@ public record AgreementScreen(
 public record UnderstandingQueueItem(int ApplicationId, string ApplicationNumber, string Customer, DateTime? CompletedAt, int CorrectCount, int QuestionCount);
 
 public class WebContractingService(
-    AppDbContext db, IContracting contracting, IOrigination origination, ICurrentUser user, MarketingService marketing, IRegulatoryParameters parameters)
+    AppDbContext db, IContracting contracting, IOrigination origination, ICurrentUser user, MarketingService marketing, IRegulatoryParameters parameters,
+    IChannelContext? channels = null)
 {
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+
+    private string ChannelName => (channels?.Channel ?? ApplicationChannel.Website).ToString();
 
     private Task<LoanApplication?> LoadOwnAsync(int customerId, int applicationId, CancellationToken ct) =>
         db.LoanApplications.Include(a => a.Customer).Include(a => a.LoanProduct).Include(a => a.Loan)
@@ -309,10 +312,10 @@ public class WebContractingService(
         if (app is null) return ServiceResult<MarketingScreen>.Fail("Application not found.", 404);
         if (app.Status != ApplicationStatus.Approved || app.Loan is not null) return ServiceResult<MarketingScreen>.Fail("This step is not open yet.");
 
-        var pref = await marketing.SavePreferenceAsync(customerId, telemarketing, listSharing, massMessages, limitIncreases, "Website", ct);
+        var pref = await marketing.SavePreferenceAsync(customerId, telemarketing, listSharing, massMessages, limitIncreases, ChannelName, ct);
         var step = new JourneyStepRecord
         {
-            LoanApplicationId = applicationId, Step = JourneyStep.Marketing, CompletedBy = user.Username,
+            LoanApplicationId = applicationId, Step = JourneyStep.Marketing, CompletedBy = user.Username, Channel = ChannelName,
             Detail = $"Text {pref.TextVersion}; phone opt-out {telemarketing}; list sharing opt-out {listSharing}; mass message opt-out {massMessages}; limit increases declined {limitIncreases}"
         };
         db.JourneyStepRecords.Add(step);

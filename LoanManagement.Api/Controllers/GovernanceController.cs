@@ -27,6 +27,22 @@ public class GovernanceController(AppDbContext db, ICurrentUser user) : ApiContr
         Note = "Age is a legal capacity check only and is never a scoring factor unless legal counsel approves otherwise."
     });
 
+    // The signals the fraud rules (requirement 10.13) may use, with the result of the same prohibited ground and proxy check
+    // that scoring variables get. Reason codes can only come from this list.
+    [HttpGet("fraud-signals")]
+    public ActionResult<object> FraudSignals()
+    {
+        var check = ProhibitedVariables.Check(FraudRules.Signals.Keys);
+        return Ok(new
+        {
+            RuleVersion = FraudRules.RuleVersion,
+            Signals = FraudRules.Signals.Select(s => new { Signal = s.Key, Description = s.Value, Code = FraudRules.CodeFor(s.Key) }).ToList(),
+            check.Prohibited,
+            check.Proxies,
+            Note = "A fraud hit only sends an application to a credit officer. It never declines one, and the applicant can explain a mistake."
+        });
+    }
+
     [HttpPost("models/check")]
     public ActionResult<ModelCheckResponse> Check(ModelRequest request) =>
         ModelCheckResponse.From(ProhibitedVariables.Check(request.Variables.Select(v => v.Name)));

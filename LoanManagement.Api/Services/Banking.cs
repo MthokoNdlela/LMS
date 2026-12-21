@@ -46,7 +46,7 @@ public record BankAccountView(
 public record BankAccountScreen(BankAccountView? Current, bool ChangeNeedsStepUp, int EarlierAccounts, string Notice);
 
 public class BankAccountService(
-    AppDbContext db, IBankAccountVerifier verifier, ILendingGate gate, OtpService otp, PayoutService payouts, ICurrentUser user)
+    AppDbContext db, IBankAccountVerifier verifier, ILendingGate gate, OtpService otp, PayoutService payouts, ICurrentUser user, FraudService? fraud = null)
 {
     public const string Notice =
         "Your loan is paid only into a bank account in your own name. We check the account with your bank. We will never ask for your PIN, your online banking password or your card.";
@@ -104,6 +104,8 @@ public class BankAccountService(
         await VerifyAsync(account, customer, check.Digits, ct);
         await db.SaveChangesAsync(ct);
 
+        // A new account on an approved application, or one used by someone else, goes to a credit officer.
+        if (fraud is not null) await fraud.CheckDetailsChangeAsync(customerId, FraudRules.BankChange, ct);
         if (account.Status == BankVerificationStatus.Verified) await payouts.TryReleaseForCustomerAsync(customerId, ct);
         return ServiceResult<BankAccountView>.Success(ToView(account));
     }

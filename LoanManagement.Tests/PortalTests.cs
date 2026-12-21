@@ -779,7 +779,7 @@ public class PortalScopingTests
     private static readonly string[] ExpectedActions =
     [
         "Balance", "CancelDebitOrder", "ChangeDebitOrder", "Complaint", "Copy", "DebitOrder", "DebtReview", "Dispute", "Documents", "Download", "Loan", "Loans", "MarketingChoices",
-        "Marketing", "Open", "MarkRead", "MarkUnread", "Options", "Payments", "Preference", "Reasons", "ReadAll", "Requests", "Restructure", "Schedule", "Settlement", "Unread", "Inbox"
+        "Marketing", "Open", "MarkRead", "MarkUnread", "Options", "Payments", "Preference", "Reasons", "ReadAll", "Requests", "Restructure", "Schedule", "Settlement", "Unread", "Inbox", "Information"
     ];
 
     [Fact]

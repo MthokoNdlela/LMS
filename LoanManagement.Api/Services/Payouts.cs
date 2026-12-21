@@ -252,7 +252,7 @@ public class PayoutService(
     public async Task<int> TryReleaseForCustomerAsync(int customerId, CancellationToken ct)
     {
         var released = 0;
-        var loans = await db.Loans.Where(l => l.CustomerId == customerId && l.LoanApplication.Channel == ApplicationChannel.Website
+        var loans = await db.Loans.Where(l => l.CustomerId == customerId && ChannelPolicy.SelfService.Contains(l.LoanApplication.Channel)
             && !db.Payouts.Any(p => p.LoanId == l.Id)).Select(l => l.Id).ToListAsync(ct);
         foreach (var id in loans)
         {

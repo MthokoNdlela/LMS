@@ -51,7 +51,7 @@ public record DocumentContentResult(CustomerDocument Document, byte[] Content);
 
 // Real file upload for income evidence and other documents (requirement 10.3). Every attempt is recorded; a file
 // that is the wrong type, too big, infected or could not be scanned is never stored.
-public class DocumentUploadService(AppDbContext db, IMalwareScanner scanner, ILendingGate gate, ICurrentUser user)
+public class DocumentUploadService(AppDbContext db, IMalwareScanner scanner, ILendingGate gate, ICurrentUser user, IChannelContext? channel = null)
 {
     public const int MaxDocumentsPerCustomer = 50;
 
@@ -74,6 +74,7 @@ public class DocumentUploadService(AppDbContext db, IMalwareScanner scanner, ILe
             return ServiceResult<CustomerDocument>.Fail(message, status);
         }
 
+        if (channel is not null && ChannelPolicy.CheckUpload(channel.Channel) is { } channelError) return await Reject(UploadOutcome.NotAllowed, channelError, 422);
         if (type == DocumentType.SignedAgreement) return await Reject(UploadOutcome.NotAllowed, "That kind of document cannot be uploaded.", 422);
         if (content.Length == 0) return await Reject(UploadOutcome.Empty, "The file is empty.", 422);
         if (content.Length > UploadedFiles.MaxBytes)
@@ -122,6 +123,14 @@ public class DocumentUploadService(AppDbContext db, IMalwareScanner scanner, ILe
             SizeBytes = content.Length, Sha256 = sha, Outcome = UploadOutcome.Accepted, ScanProvider = scan.Provider, CustomerDocumentId = document.Id, UploadedBy = user.Username
         });
         db.Audit("CustomerDocument.Uploaded", document, $"{type}: {safeName}, {content.Length} bytes, sha256 {sha[..12]}, scanned by {scan.Provider}");
+
+        // A finding is a question for a credit officer. The document is kept and nothing is declined.
+        foreach (var finding in DocumentTamperRules.Check(content, sniffed, safeName, type))
+        {
+            var flag = new DocumentFlag { CustomerId = customerId, CustomerDocumentId = document.Id, LoanApplicationId = applicationId, Code = finding.Code, Detail = finding.Detail };
+            db.DocumentFlags.Add(flag);
+            db.Audit("DocumentFlag.Raised", flag, $"{finding.Code} on document {document.Id}");
+        }
         await db.SaveChangesAsync(ct);
         return ServiceResult<CustomerDocument>.Success(document);
     }

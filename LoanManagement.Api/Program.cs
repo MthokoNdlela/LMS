@@ -12,6 +12,18 @@ using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Request size limits (requirement 10.13): no body over 10 MB, uploads over the document limit are refused, and no server banner.
+builder.WebHost.ConfigureKestrel(o =>
+{
+    o.AddServerHeader = false;
+    o.Limits.MaxRequestBodySize = 10 * 1024 * 1024;
+});
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
+{
+    o.MultipartBodyLengthLimit = UploadedFiles.MaxBytes + 500_000;
+    o.ValueCountLimit = 200;
+});
+
 // Messages and audit details format numbers; keep them stable regardless of the server's regional settings.
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
@@ -65,6 +77,10 @@ builder.Services.AddScoped<InboxService>();
 builder.Services.AddScoped<ReminderService>();
 builder.Services.AddScoped<PortalService>();
 builder.Services.AddScoped<PortalRequestService>();
+builder.Services.AddScoped<FraudService>();
+builder.Services.AddScoped<SupportService>();
+builder.Services.AddScoped<IChannelContext, ChannelContext>();
+builder.Services.AddSingleton<IBotCheck, MockBotCheck>();
 builder.Services.AddSingleton<IBankAccountVerifier, MockBankAccountVerifier>();
 builder.Services.AddSingleton<IPayoutGateway, MockPayoutGateway>();
 builder.Services.AddSingleton<IPaymentGateway, MockPaymentGateway>();
@@ -79,6 +95,7 @@ var authLimit = builder.Configuration.GetValue("Security:AuthRequestsPerMinute",
 // Public endpoints are limited per caller. Behind a proxy or CloudFront every visitor can share one address, so the
 // limits are generous and can be set with Security:PublicRequestsPerMinute.
 var publicLimit = builder.Configuration.GetValue("Security:PublicRequestsPerMinute", 120);
+var submitLimit = builder.Configuration.GetValue("Security:SubmitRequestsPerMinute", 30);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -88,6 +105,12 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = authLimit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+
+    // Application start, submit, document upload, bank details and payment start: each signed-in person (by token, or by address when
+    // there is none) gets a modest allowance, so one account or one address cannot flood these endpoints.
+    options.AddPolicy("submit", context => RateLimitPartition.GetFixedWindowLimiter(
+        RateLimitKeys.Submit(context.Request.Headers.Authorization.ToString(), context.Connection.RemoteIpAddress?.ToString()),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = submitLimit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 builder.Services.AddSingleton<IBureauAdapter, MockBureauAdapter>();
 builder.Services.Configure<JobOptions>(builder.Configuration.GetSection(JobOptions.Section));
@@ -148,8 +171,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddAuthorization();
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
+if (SecurityPolicy.CheckCorsOrigins(allowedOrigins) is { } corsProblem) throw new InvalidOperationException(corsProblem);
+
+// Only the listed origins may call the API from a browser, with the methods and headers the app uses.
 builder.Services.AddCors(options =>
-    options.AddDefaultPolicy(policy => policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
+    options.AddDefaultPolicy(policy => policy.WithOrigins(allowedOrigins)
+        .WithHeaders("Authorization", "Content-Type", "Accept", ChannelContext.Header)
+        .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")));
 
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
@@ -177,10 +205,14 @@ await AdminSeeder.EnsureAdminAsync(app.Services, app.Configuration, app.Logger);
 await DataSeeder.EnsureAsync(app.Services, app.Logger);
 
 app.UseExceptionHandler();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseHttpsRedirection();
 app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();
+
+// The X-Channel header must name a known channel, and only staff may claim a staff channel (requirement 10.15).
+app.UseMiddleware<ChannelMiddleware>();
 
 // Auditors have read-only access to everything they can see, and every request they make is logged.
 app.UseMiddleware<AuditorMiddleware>();

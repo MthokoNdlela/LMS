@@ -133,6 +133,10 @@ public class PortalController(PortalService portal, PortalRequestService request
     public async Task<ActionResult> Complaint(PortalComplaintRequest r, CancellationToken ct) =>
         await CustomerAsync(ct) is { } c ? FromResult(await requests.ComplaintAsync(c, r.LoanId, r.Category, r.Description, ct)) : NotFound();
 
+    [HttpPost("requests/information")]
+    public async Task<ActionResult> Information(CancellationToken ct) =>
+        await CustomerAsync(ct) is { } c ? FromResult(await requests.InformationAsync(c, ct)) : NotFound();
+
     [HttpPost("requests/restructure")]
     public async Task<ActionResult> Restructure(PortalRestructureRequest r, CancellationToken ct) =>
         await CustomerAsync(ct) is { } c ? FromResult(await requests.RestructureAsync(c, r.LoanId, r.Subject, r.Description, ct)) : NotFound();
