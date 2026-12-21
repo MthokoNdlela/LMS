@@ -8,7 +8,8 @@ export const routes: Routes = [
     path: 'site',
     loadComponent: () => import('./pages/site/site-layout').then((m) => m.SiteLayout),
     children: [
-      { path: '', pathMatch: 'full', loadComponent: () => import('./pages/site/site-page').then((m) => m.SitePageView) },
+      // The front page has no :slug in its URL, so the slug is supplied as route data (bound to the page's slug input).
+      { path: '', pathMatch: 'full', data: { slug: 'home' }, loadComponent: () => import('./pages/site/site-page').then((m) => m.SitePageView) },
       { path: 'register', loadComponent: () => import('./pages/consumer/register').then((m) => m.ConsumerRegister) },
       { path: 'recover', loadComponent: () => import('./pages/consumer/recover').then((m) => m.ConsumerRecover) },
       { path: ':slug', loadComponent: () => import('./pages/site/site-page').then((m) => m.SitePageView) },
