@@ -13,8 +13,9 @@ public static class WriteOnce
     [
         typeof(CommunicationSend), typeof(DecisionRecord), typeof(ExportRecord), typeof(LoanStateChange),
         typeof(Disclosure), typeof(ConsentRecord), typeof(MarketingPreference), typeof(RegistrationCertificate), typeof(PreferenceRecord),
-        typeof(OutcomeView), typeof(InsuranceChoice), typeof(JourneyStepRecord), typeof(DocumentUploadAttempt), typeof(RepaymentChoiceRecord)
-    ];
+        typeof(OutcomeView), typeof(InsuranceChoice), typeof(JourneyStepRecord),         typeof(DocumentUploadAttempt), typeof(RepaymentChoiceRecord),
+                typeof(MessageBlock)
+            ];
 
     // Rows whose state moves on, but whose document text and hash are fixed once they are stored.
     private static readonly Dictionary<Type, string[]> Frozen = new()
@@ -24,6 +25,7 @@ public static class WriteOnce
         [typeof(Statement)] = [nameof(Statement.Text), nameof(Statement.Hash), nameof(Statement.OpeningCents), nameof(Statement.ClosingCents)],
         [typeof(DefaultNotice)] = [nameof(DefaultNotice.Text), nameof(DefaultNotice.Hash)],
         [typeof(SettlementQuote)] = [nameof(SettlementQuote.Text), nameof(SettlementQuote.Hash)],
+        [typeof(InboxMessage)] = [nameof(InboxMessage.Subject), nameof(InboxMessage.Body), nameof(InboxMessage.BodyHash), nameof(InboxMessage.IsCourtesyCopy)],
         [typeof(SitePageVersion)] = [nameof(SitePageVersion.Title), nameof(SitePageVersion.Body), nameof(SitePageVersion.ContentHash)]
     };
 

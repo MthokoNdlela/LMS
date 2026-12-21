@@ -88,6 +88,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<Payout> Payouts => Set<Payout>();
     public DbSet<RepaymentChoiceRecord> RepaymentChoices => Set<RepaymentChoiceRecord>();
     public DbSet<OnlinePayment> OnlinePayments => Set<OnlinePayment>();
+    public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
+    public DbSet<MessageBlock> MessageBlocks => Set<MessageBlock>();
     public const string StatementNumberSequence = "StatementNumberSeq";
     public const string SettlementQuoteNumberSequence = "SettlementQuoteNumberSeq";
     public const string DisputeNumberSequence = "DisputeNumberSeq";
@@ -860,6 +862,34 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.HasIndex(x => new { x.CustomerId, x.IdempotencyKey });
             e.HasIndex(x => new { x.LoanId, x.CreatedAt });
             e.HasOne(x => x.Loan).WithMany().HasForeignKey(x => x.LoanId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<InboxMessage>(e =>
+        {
+            e.Property(x => x.Subject).HasMaxLength(200);
+            e.Property(x => x.BodyHash).HasMaxLength(64);
+            e.Property(x => x.RouteNote).HasMaxLength(500);
+            e.Property(x => x.DocumentType).HasMaxLength(50);
+            e.Property(x => x.DocumentHash).HasMaxLength(64);
+            e.Property(x => x.TemplateKey).HasMaxLength(60);
+            e.Property(x => x.DedupeKey).HasMaxLength(80);
+            e.Property(x => x.Proof).HasMaxLength(500);
+            e.HasIndex(x => new { x.CustomerId, x.CreatedAt });
+            e.HasIndex(x => new { x.CustomerId, x.ReadAt });
+            e.HasIndex(x => new { x.LoanId, x.TemplateKey, x.DocumentId });
+            e.HasIndex(x => new { x.CustomerId, x.DedupeKey });
+            e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MessageBlock>(e =>
+        {
+            e.Property(x => x.Key).HasMaxLength(80);
+            e.Property(x => x.TemplateType).HasMaxLength(40);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.Excerpt).HasMaxLength(300);
+            e.Property(x => x.By).HasMaxLength(100);
+            e.HasIndex(x => new { x.CustomerId, x.At });
+            e.HasIndex(x => new { x.CustomerId, x.Key, x.Reason });
         });
 
         modelBuilder.Entity<SitePage>(e =>

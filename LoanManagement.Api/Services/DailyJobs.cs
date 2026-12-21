@@ -38,8 +38,9 @@ public class DailyJobs(IServiceScopeFactory scopes, Microsoft.Extensions.Options
         var defaults = await s.GetRequiredService<CollectionsService>().RunDailyAsync(asOf, ct);
         var statements = await s.GetRequiredService<StatementService>().RunDueAsync(asOf, ct);
         var bureau = await s.GetRequiredService<BureauService>().SubmitDueAsync(asOf, ct);
+        var reminders = await s.GetRequiredService<ReminderService>().RunAsync(asOf, ct);
         var run = await s.GetRequiredService<ComplianceMonitor>().RunAsync(asOf, ct);
-        log.LogInformation("Daily jobs: {Defaults}; {Issued} statements; {Bureau} bureau updates; {Findings} findings.",
-            defaults, statements.Issued, bureau, run.Findings);
+        log.LogInformation("Daily jobs: {Defaults}; {Issued} statements; {Bureau} bureau updates; {Reminders} reminders and arrears messages sent; {Findings} findings.",
+            defaults, statements.Issued, bureau, reminders.Sent, run.Findings);
     }
 }

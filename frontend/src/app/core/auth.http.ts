@@ -32,7 +32,7 @@ export const authGuard: CanActivateFn = (_route, state) => {
 // somewhere useful.
 export const adminGuard: CanActivateFn = () => {
   if (inject(AuthService).isAdmin()) return true;
-  return inject(Router).createUrlTree(['/home']);
+  return inject(Router).createUrlTree(['/account']);
 };
 
 // Pages limited to specific roles.
@@ -41,7 +41,7 @@ export const roleGuard =
   () => {
     const auth = inject(AuthService);
     if (auth.hasRole(...roles)) return true;
-    return inject(Router).createUrlTree([auth.isAdmin() ? '/dashboard' : '/home']);
+    return inject(Router).createUrlTree([auth.isAdmin() ? '/dashboard' : '/account']);
   };
 
 // The online application journey is for applicants. Staff use the staff application form.

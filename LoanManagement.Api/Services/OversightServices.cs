@@ -144,6 +144,7 @@ public class MarketingService(AppDbContext db, IRegulatoryParameters parameters,
             {
                 var channel = Enum.TryParse<DeliveryChannel>(item.Channel, true, out var c) ? c : DeliveryChannel.Email;
                 await sender.SendAsync(channel, customer, item.Title, text, ct);
+                InboxCapture.Add(db, customer, item.Title, text, channel, null, "Marketing", item.Id, send.TextHash, kind: InboxKind.Marketing);
             }
             db.CommunicationSends.Add(send);
             sends.Add(send);

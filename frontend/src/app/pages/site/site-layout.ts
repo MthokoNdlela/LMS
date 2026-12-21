@@ -40,7 +40,7 @@ import { PublicSite } from '../../core/models';
     <a class="skip" href="#content">Skip to the content</a>
     <header class="top">
       <div class="bar">
-        <a class="brand" routerLink="/site">{{ site()?.companyName || 'Loans' }}</a>
+        <a class="brand" routerLink="/site">{{ site()?.companyName || 'CyFin' }}</a>
         <nav class="main" aria-label="Main">
           @for (p of links(); track p.slug) {
             <a [routerLink]="p.slug === 'home' ? '/site' : ['/site', p.slug]" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">{{ p.title }}</a>

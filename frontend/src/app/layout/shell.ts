@@ -1,18 +1,23 @@
 import { Component, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { catchError, of } from 'rxjs';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { catchError, filter, of } from 'rxjs';
 import { Api } from '../core/api';
 import { AuthService } from '../core/auth.service';
 import { humanize } from '../core/format';
+import { InboxState } from '../core/inbox-state';
 
 @Component({
   selector: 'app-shell',
   imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  styles: `
+    .count { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 6px; border-radius: 999px; background: #f5c542; color: #1f2937; font-size: 12px; font-weight: 700; text-align: center; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  `,
   template: `
     <div class="shell">
       <aside class="sidebar">
-        <div class="brand">Loan Management</div>
+        <div class="brand">CyFin</div>
         <nav>
           @if (auth.isAdmin()) {
             <a routerLink="/dashboard" routerLinkActive="active">Dashboard</a>
@@ -40,7 +45,14 @@ import { humanize } from '../core/format';
               <a routerLink="/admin/users" routerLinkActive="active">Users &amp; roles</a>
             }
           } @else {
-            <a routerLink="/home" routerLinkActive="active">My account</a>
+            <a routerLink="/account" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">My account</a>
+            <a routerLink="/account/inbox" routerLinkActive="active">
+              Messages
+              @if (inbox.unread() > 0) {
+                <span class="count" aria-hidden="true">{{ inbox.unread() }}</span>
+                <span class="sr-only"> ({{ inbox.unread() }} unread)</span>
+              }
+            </a>
             <a routerLink="/account/verify" routerLinkActive="active">Verify my details</a>
             <a routerLink="/account/preferences" routerLinkActive="active">My preferences</a>
             <a routerLink="/account/bank" routerLinkActive="active">My bank account</a>
@@ -74,7 +86,15 @@ import { humanize } from '../core/format';
 })
 export class Shell {
   protected readonly auth = inject(AuthService);
+  protected readonly inbox = inject(InboxState);
   protected readonly lending = toSignal(inject(Api).lendingStatus().pipe(catchError(() => of(null))), { initialValue: null });
+
+  constructor() {
+    // The number of unread messages is checked after each page change, so reading a message updates the menu.
+    if (!this.auth.isAdmin()) {
+      inject(Router).events.pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed()).subscribe(() => this.inbox.refresh());
+    }
+  }
 
   protected roleLabel(): string {
     return humanize(this.auth.role());

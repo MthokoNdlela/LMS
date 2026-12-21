@@ -31,7 +31,8 @@ public class ComplianceMonitor(AppDbContext db, ICurrentUser user, IBusinessDays
         ("T14", "A debit order was collected without authority", "Section 51 and Form 27"),
         ("T15", "A stored document or message no longer matches its hash", "Regulation 55"),
         ("T16", "Marketing was sent against a consumer's choice", "Sections 74 and 75"),
-        ("T17", "The registration certificate is not stored or not confirmed as displayed", "Section 52(1)")
+        ("T17", "The registration certificate is not stored or not confirmed as displayed", "Section 52(1)"),
+        ("T18", "A required notice was not sent or delivered, or a consumer was contacted more than the weekly limit", "Sections 65, 96 and 129; requirement 10.11")
     ];
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
@@ -113,7 +114,35 @@ public class ComplianceMonitor(AppDbContext db, ICurrentUser user, IBusinessDays
             if (certificate is not null && CertificateDisplay.ReminderDue(p, certificate, asOf, checkDays))
                 f.Add(new("T17", $"premises:{p.Id}", null, Severity.Low, "Section 52(1)", $"Nobody has confirmed that the certificate is on display at {p.Name}.", "Confirm the display at the premises.", Roles.ComplianceOfficer));
 
+        await TestCommunicationsAsync(asOf, f, ct);
         return f;
+    }
+
+    // T18: a legally required notice that was never sent, and a consumer contacted more often than the weekly limit.
+    private async Task TestCommunicationsAsync(DateOnly asOf, List<Finding> f, CancellationToken ct)
+    {
+        var limit = int.TryParse((await new RegulatoryParameters(db).GetAsync(ParameterKeys.MaxContactsPerWeek, asOf, ct))?.Value, out var configured) && configured > 0 ? configured : 3;
+        var from = asOf.AddDays(-6).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var to = asOf.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var week = await db.InboxMessages.AsNoTracking().Where(m => m.CreatedAt >= from && m.CreatedAt < to).ToListAsync(ct);
+        foreach (var group in week.GroupBy(m => m.CustomerId))
+        {
+            var contacts = ContactLimit.Count(group, asOf);
+            if (contacts > limit)
+                f.Add(new("T18", $"cap:{group.Key}", null, Severity.Medium, "Company policy; requirement 10.11",
+                    $"Customer {group.Key} was contacted {contacts} times in the 7 days to {asOf:yyyy-MM-dd}. The limit is {limit}.", "Stop the messages and review what was sent.", Roles.ComplianceOfficer));
+        }
+
+        var cutoff = asOf.AddDays(-1).ToDateTime(TimeOnly.MaxValue, DateTimeKind.Utc);
+        foreach (var m in await db.InboxMessages.AsNoTracking().Where(m => m.IsRequiredNotice && (m.Status == InboxStatus.Queued || m.Status == InboxStatus.Failed) && m.CreatedAt <= cutoff).ToListAsync(ct))
+            f.Add(new("T18", $"notice:{m.Id}", m.LoanId, Severity.High, "Sections 65 and 96", $"The required notice \"{m.Subject}\" for customer {m.CustomerId} was not sent ({m.Status}).",
+                "Send the notice again by the route the law requires.", Roles.CollectionsAgent));
+
+        var calendar = await days.CalendarAsync(ct);
+        foreach (var c in await db.ChangeRequests.AsNoTracking().Include(c => c.Loan).Where(c => c.Status == ChangeStatus.NoticeScheduled && c.NoticeDeliveredAt == null).ToListAsync(ct))
+            if (calendar.CountBusinessDays(DateOnly.FromDateTime(c.RequestedAt), asOf) >= 2)
+                f.Add(new("T18", $"change:{c.Id}", c.LoanId, Severity.Medium, "Section 104 and requirement 6.8", $"The notice of change {c.Id} on {c.Loan.LoanNumber} has not been delivered. The change cannot start until it is.",
+                    "Deliver the notice of change.", Roles.CreditOfficer));
     }
 
     private static int DueDays(Severity s) => s switch { Severity.Critical => 1, Severity.High => 5, Severity.Medium => 10, _ => 20 };

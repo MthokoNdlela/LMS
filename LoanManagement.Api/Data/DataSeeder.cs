@@ -33,7 +33,9 @@ public static class DataSeeder
         if (!await db.ComplianceObligations.AnyAsync())
             db.ComplianceObligations.AddRange(Obligations(DateOnly.FromDateTime(DateTime.UtcNow)));
 
-        if (!await db.DocumentTemplates.AnyAsync()) db.DocumentTemplates.AddRange(Templates());
+        // A template type added later is seeded as a draft without touching the templates already in use.
+        var templateTypes = await db.DocumentTemplates.Select(t => t.Type).Distinct().ToListAsync();
+        db.DocumentTemplates.AddRange(Templates().Where(t => !templateTypes.Contains(t.Type)));
         if (!await db.ScoringModels.AnyAsync()) db.ScoringModels.Add(BaselineModel());
 
         if (!await db.SitePages.AnyAsync())
@@ -150,6 +152,9 @@ public static class DataSeeder
         yield return P(PayoutDebitOrderMandatory, "A debit order authority is required before the loan is paid out (true) or optional, with instant EFT or card as the alternative (false)", "Payments", flag, "true", null, "Section 124; requirement 10.8; business decision", confirm, false);
         yield return P(PayoutMaxAttempts, "Most times a failed payout to the consumer is tried before staff are alerted and it stays failed", "Payments", num, "3", "attempts", "Company policy; requirement 10.8", confirm, false);
         yield return P(PayoutRetryDelayMinutes, "Minutes to wait before a failed payout is tried again (multiplied by the attempt number)", "Payments", num, "30", "minutes", "Company policy; requirement 10.8", confirm, false);
+        yield return P(ReminderDaysBefore, "Days before an instalment is due that a payment reminder is sent", "Communications", num, "3", "days", "Company policy; requirement 10.11", confirm, false);
+        yield return P(MaxContactsPerWeek, "Most reminders, arrears messages and marketing contacts one consumer may get in a week", "Communications", num, "3", "contacts", "Company policy; requirement 10.11", confirm, false);
+        yield return P(ArrearsMessageAfterDays, "Days after a due date, with the instalment unpaid, before the first arrears message is sent", "Communications", num, "3", "days", "Company policy; requirement 10.11", confirm, false);
         yield return P(Form39AnnualDueMonth, "Form 39 statistical return, annual due month", "Returns", num, "2", "month", "Regulation 64", verified);
         yield return P(Form39AnnualDueDay, "Form 39 statistical return, annual due day", "Returns", num, "15", "day", "Regulation 64", verified);
         yield return P(Form39QuarterlyDisbursementThreshold, "Form 39 becomes quarterly above these annual disbursements", "Returns", dec, "15000000", "ZAR", "Regulation 64", verified);
@@ -187,10 +192,17 @@ public static class DataSeeder
 
     // Draft templates: the compliance officer must approve them against the gazetted forms before production use.
     public static IEnumerable<DocumentTemplate> Templates() =>
-        new[] { TemplateType.Quotation, TemplateType.Agreement, TemplateType.ReasonLetter }.Select(type => new DocumentTemplate
+        Enum.GetValues<TemplateType>().Select(type => new DocumentTemplate
         {
             Type = type, Language = "en", Version = 1,
-            Name = type switch { TemplateType.Quotation => "Form 20 quotation", TemplateType.Agreement => "Form 20.2 agreement", _ => "Reasons letter" },
+            Name = type switch
+            {
+                TemplateType.Quotation => "Form 20 quotation",
+                TemplateType.Agreement => "Form 20.2 agreement",
+                TemplateType.PaymentReminder => "Payment reminder",
+                TemplateType.ArrearsMessage => "Arrears message",
+                _ => "Reasons letter"
+            },
             Body = DefaultTemplates.For(type), Status = TemplateStatus.Draft, CreatedBy = Seed,
             ClauseScanJson = EvidenceJson.Write(ProhibitedClauses.Scan(DefaultTemplates.For(type)))
         });

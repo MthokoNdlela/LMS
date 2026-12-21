@@ -10,7 +10,7 @@ import { apiError } from '../../core/errors';
   template: `
     <div class="auth-wrap">
       <form class="card auth-card" [formGroup]="form" (ngSubmit)="submit()">
-        <h1>Loan Management</h1>
+        <h1>CyFin</h1>
         <p class="muted">Sign in to continue.</p>
 
         @if (error()) { <div class="alert error">{{ error() }}</div> }

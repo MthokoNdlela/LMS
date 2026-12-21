@@ -36,6 +36,8 @@ public class RecordIntegrityService(AppDbContext db)
             Check("ReasonLetter", x.Id, $"Reasons letter {x.Id}", x.LetterText, x.LetterHash);
         foreach (var x in await db.CommunicationSends.AsNoTracking().Select(x => new { x.Id, x.RenderedText, x.TextHash }).ToListAsync(ct))
             Check("Communication", x.Id, $"Message {x.Id}", x.RenderedText, x.TextHash);
+        foreach (var x in await db.InboxMessages.AsNoTracking().Select(x => new { x.Id, x.Body, x.BodyHash }).ToListAsync(ct))
+            Check("InboxMessage", x.Id, $"Inbox message {x.Id}", x.Body, x.BodyHash);
 
         return failures;
     }

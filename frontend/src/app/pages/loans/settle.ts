@@ -28,7 +28,7 @@ import { Badge } from '../../shared/badge';
           @if (r.loanSettled) {
             <p role="status"><strong>Your loan is paid up.</strong> We have sent you a paid-up letter, and a copy is kept in your documents. We will report that the loan is settled to the credit bureau.</p>
           }
-          <div class="actions"><a class="btn primary" [routerLink]="['/loans', r.loanId]">See my loan</a> <a class="btn" routerLink="/home">My account and documents</a></div>
+          <div class="actions"><a class="btn primary" [routerLink]="['/loans', r.loanId]">See my loan</a> <a class="btn" routerLink="/account">My account and documents</a></div>
         </section>
       } @else if (options(); as o) {
         @if (o.testMode) { <div class="alert info">TEST: no real money moves. Payments here are simulated.</div> }

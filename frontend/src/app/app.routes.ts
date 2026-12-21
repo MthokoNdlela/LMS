@@ -36,8 +36,10 @@ export const routes: Routes = [
       { path: 'collections', canActivate: [adminGuard], loadComponent: () => import('./pages/oversight/work-queues').then((m) => m.WorkQueues) },
       { path: 'compliance/console', canActivate: [roleGuard('Administrator', 'ComplianceOfficer', 'Auditor')], loadComponent: () => import('./pages/oversight/compliance-console').then((m) => m.ComplianceConsole) },
       { path: 'admin/users', canActivate: [roleGuard('Administrator')], loadComponent: () => import('./pages/admin/users').then((m) => m.UsersPage) },
-      // Applicants land here.
-      { path: 'home', loadComponent: () => import('./pages/dashboard/applicant-home').then((m) => m.ApplicantHome) },
+      // Applicants land on their account dashboard.
+      { path: 'home', pathMatch: 'full', redirectTo: 'account' },
+      { path: 'account', pathMatch: 'full', loadComponent: () => import('./pages/dashboard/applicant-home').then((m) => m.ApplicantHome) },
+      { path: 'account/inbox', canActivate: [applicantGuard], loadComponent: () => import('./pages/portal/inbox').then((m) => m.Inbox) },
       { path: 'account/verify', loadComponent: () => import('./pages/consumer/verify').then((m) => m.ConsumerVerify) },
       { path: 'account/preferences', loadComponent: () => import('./pages/consumer/preferences').then((m) => m.ConsumerPreferences) },
       // Shared: Admins see everything, Applicants only their own records (the API scopes the data).

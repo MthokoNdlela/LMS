@@ -83,6 +83,9 @@ public static class ParameterKeys
     public const string PayoutDebitOrderMandatory = "payout.debit_order_mandatory";
     public const string PayoutMaxAttempts = "payout.max_attempts";
     public const string PayoutRetryDelayMinutes = "payout.retry_delay_minutes";
+    public const string ReminderDaysBefore = "communications.reminder_days_before";
+    public const string MaxContactsPerWeek = "communications.max_contacts_per_week";
+    public const string ArrearsMessageAfterDays = "communications.arrears_message_after_days";
 }
 
 public class ParameterMissingException(string key, DateOnly asAt)

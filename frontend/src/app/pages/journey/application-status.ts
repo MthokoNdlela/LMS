@@ -99,7 +99,7 @@ const POLL_LIMIT = 15;
           </section>
         }
 
-        <p class="mt"><a routerLink="/home">Back to my account</a></p>
+        <p class="mt"><a routerLink="/account">Back to my account</a></p>
       } @else if (!error()) { <p>Loading…</p> }
     </div>
   `,

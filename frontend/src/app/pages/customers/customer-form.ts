@@ -55,7 +55,7 @@ import { CustomerRequest, DELIVERY_CHANNELS, DeliveryChannel, EMPLOYMENT_STATUSE
         </div>
         <div class="actions">
           <button class="btn primary" type="submit" [disabled]="busy()">Save</button>
-          <a class="btn" [routerLink]="id() ? ['/customers', id()] : auth.isAdmin() ? ['/customers'] : ['/home']">Cancel</a>
+          <a class="btn" [routerLink]="id() ? ['/customers', id()] : auth.isAdmin() ? ['/customers'] : ['/account']">Cancel</a>
         </div>
       </form>
     </div>

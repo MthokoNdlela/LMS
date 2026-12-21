@@ -24,14 +24,18 @@ public static class TemplateFields
     {
         [TemplateType.Quotation] = [.. CreditDocument, "QuotationNumber", "ValidUntil"],
         [TemplateType.Agreement] = [.. CreditDocument, "AgreementNumber", "QuotationNumber"],
-        [TemplateType.ReasonLetter] = [.. Shared, "ApplicationNumber", "ReasonText"]
+        [TemplateType.ReasonLetter] = [.. Shared, "ApplicationNumber", "ReasonText"],
+        [TemplateType.PaymentReminder] = ["LenderName", "ConsumerName", "LoanNumber", "DueDate", "Amount"],
+        [TemplateType.ArrearsMessage] = ["LenderName", "ConsumerName", "LoanNumber", "ArrearsAmount", "DaysOverdue"]
     };
 
     public static readonly IReadOnlyDictionary<TemplateType, string[]> Optional = new Dictionary<TemplateType, string[]>
     {
         [TemplateType.Quotation] = ["SettlementBlock", "PresentedOn"],
         [TemplateType.Agreement] = ["SettlementBlock"],
-        [TemplateType.ReasonLetter] = ["BureauBlock", "DecisionDate", "RightsBlock"]
+        [TemplateType.ReasonLetter] = ["BureauBlock", "DecisionDate", "RightsBlock"],
+        [TemplateType.PaymentReminder] = [],
+        [TemplateType.ArrearsMessage] = []
     };
 
     public static IEnumerable<string> Allowed(TemplateType type) => Required[type].Concat(Optional[type]);
@@ -175,10 +179,32 @@ public static class DefaultTemplates
         {{RightsBlock}}
         """;
 
+    public static readonly string PaymentReminder = """
+        Hello {{ConsumerName}},
+
+        This is a friendly reminder from {{LenderName}}. Your instalment of R{{Amount}} for loan {{LoanNumber}} is due on {{DueDate}}.
+
+        You can pay at any time on our website by instant EFT or card. There is no extra cost. If you have already paid, thank you, and please ignore this message.
+
+        If you may find it hard to pay, please get in touch with us before the due date. We would like to talk about your options.
+        """;
+
+    public static readonly string ArrearsMessage = """
+        Hello {{ConsumerName}},
+
+        We are writing from {{LenderName}} about loan {{LoanNumber}}. Our records show that R{{ArrearsAmount}} is overdue. The oldest unpaid instalment was due {{DaysOverdue}} days ago.
+
+        You can pay any amount at any time on our website. There is no extra cost. If you have already paid, thank you, and please ignore this message.
+
+        If you are having trouble paying, please get in touch with us. We would like to help you find a plan that works for you. You may also ask us for a statement of your account, and tell us about any entry you think is wrong.
+        """;
+
     public static string For(TemplateType type) => type switch
     {
         TemplateType.Quotation => Quotation,
         TemplateType.Agreement => Agreement,
+        TemplateType.PaymentReminder => PaymentReminder,
+        TemplateType.ArrearsMessage => ArrearsMessage,
         _ => ReasonLetter
     };
 }

@@ -60,7 +60,9 @@ public enum TemplateType
 {
     Quotation = 1,
     Agreement = 2,
-    ReasonLetter = 3
+    ReasonLetter = 3,
+    PaymentReminder = 4,
+    ArrearsMessage = 5
 }
 
 public enum TemplateStatus
