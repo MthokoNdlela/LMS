@@ -7,6 +7,10 @@ import { AuthService } from './auth.service';
 export type Dictionary = Record<string, string>;
 export type Params = Record<string, string | number | null | undefined>;
 
+// Change this whenever a dictionary file changes: the files are cached for a long time, and a new value makes every browser
+// and the CDN fetch the new copy.
+const DICTIONARY_VERSION = '20261221';
+
 // The languages the screens are translated into. Adding one means adding public/assets/i18n/<code>.json and a line here.
 export const LANGUAGES: { code: string; name: string }[] = [
   { code: 'en', name: 'English' },
@@ -86,7 +90,7 @@ export class I18n {
   private async load(code: string): Promise<void> {
     if (this.dictionaries()[code]) return;
     try {
-      const dictionary = await firstValueFrom(this.http.get<Dictionary>(`assets/i18n/${code}.json`));
+      const dictionary = await firstValueFrom(this.http.get<Dictionary>(`assets/i18n/${code}.json`, { params: { v: DICTIONARY_VERSION } }));
       this.dictionaries.update((all) => ({ ...all, [code]: dictionary }));
     } catch {
       // A missing file leaves the English text in place.

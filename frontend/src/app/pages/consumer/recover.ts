@@ -9,7 +9,7 @@ import { I18n, TranslatePipe } from '../../core/i18n';
   selector: 'app-consumer-recover',
   imports: [RouterLink, TranslatePipe],
   styles: `
-    :host { display: block; max-width: 520px; }
+    :host { display: block; max-width: 520px; margin: .5rem auto 0; background: #fff; border: 1px solid #dbe3ee; border-radius: 20px; padding: 1.75rem 2rem; box-shadow: 0 1px 2px rgba(18,53,91,.06), 0 12px 32px rgba(18,53,91,.1); }
     h1 { color: #12355b; margin-top: 0; }
     .field { margin-top: 1rem; }
     label { display: block; font-weight: 600; margin-bottom: .25rem; }
@@ -17,7 +17,7 @@ import { I18n, TranslatePipe } from '../../core/i18n';
     .hint { color: #4a5565; font-size: .9rem; }
     .error { background: #fdeaea; color: #8a1c1c; padding: .6rem .8rem; border-radius: 6px; margin-top: 1rem; }
     .ok { background: #e6f4ea; color: #1b5e20; padding: .6rem .8rem; border-radius: 6px; margin-top: 1rem; }
-    .btn { font: inherit; margin-top: 1rem; padding: .7rem 1.3rem; border-radius: 6px; border: 2px solid #12355b; background: #12355b; color: #fff; cursor: pointer; min-height: 44px; }
+    .btn { font: inherit; margin-top: 1rem; padding: .7rem 1.3rem; border-radius: 999px; font-weight: 600; border: 2px solid #12355b; background: #12355b; color: #fff; cursor: pointer; min-height: 44px; }
     .btn[disabled] { opacity: .6; }
   `,
   template: `

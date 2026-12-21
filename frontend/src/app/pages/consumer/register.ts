@@ -17,11 +17,11 @@ const DRAFT = 'register';
   selector: 'app-consumer-register',
   imports: [ReactiveFormsModule, RouterLink, TranslatePipe],
   styles: `
-    :host { display: block; max-width: 560px; }
+    :host { display: block; max-width: 560px; margin: .5rem auto 0; background: #fff; border: 1px solid #dbe3ee; border-radius: 20px; padding: 1.75rem 2rem; box-shadow: 0 1px 2px rgba(18,53,91,.06), 0 12px 32px rgba(18,53,91,.1); }
     h1 { color: #12355b; margin-top: 0; }
     .field { margin-top: 1rem; }
     label { display: block; font-weight: 600; margin-bottom: .25rem; }
-    input, select { font: inherit; padding: .55rem; min-height: 44px; border: 1px solid #5b6472; border-radius: 6px; width: 100%; box-sizing: border-box; }
+    input, select { font: inherit; padding: .55rem .7rem; min-height: 44px; border: 1px solid #5b6472; border-radius: 10px; width: 100%; box-sizing: border-box; }
     input[aria-invalid='true'] { border-color: #8a1c1c; border-width: 2px; }
     .hint { color: #4a5565; font-size: .9rem; }
     .check { display: flex; gap: .6rem; align-items: flex-start; font-weight: 400; }
@@ -29,7 +29,7 @@ const DRAFT = 'register';
     .error { background: #fdeaea; color: #8a1c1c; padding: .6rem .8rem; border-radius: 6px; margin-top: 1rem; }
     .error ul { margin: .4rem 0 0; padding-left: 1.2rem; }
     .actions { margin-top: 1.25rem; display: flex; gap: .75rem; flex-wrap: wrap; align-items: center; }
-    .btn { font: inherit; padding: .7rem 1.3rem; border-radius: 6px; border: 2px solid #12355b; background: #12355b; color: #fff; cursor: pointer; min-height: 44px; }
+    .btn { font: inherit; padding: .7rem 1.3rem; border-radius: 999px; font-weight: 600; border: 2px solid #12355b; background: #12355b; color: #fff; cursor: pointer; min-height: 44px; }
     .btn[disabled] { opacity: .6; }
     .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
   `,
